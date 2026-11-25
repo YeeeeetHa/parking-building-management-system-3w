@@ -26,12 +26,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     }
 
     public FilterOptions getFilterOptions() {
-        return withEm(em -> {
-            FilterOptions result = new FilterOptions();
-            addOptions(result.vehicleTypes, nativeRows(em,
-                    "SELECT vehicle_type_id, type_name FROM vehicle_type WHERE is_active = TRUE ORDER BY type_name"));
-            return result;
-        });
+        return new FilterOptions();
     }
 
     public DashboardData getDashboard(AnalyticsFilter filter) {
@@ -65,70 +60,28 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private void loadSystemTotals(EntityManager em, SystemTotals totals) {
         Object[] row = nativeSingleRow(em,
                 "SELECT "
-                + "(SELECT COUNT(*) FROM vehicle_type WHERE is_active = TRUE), "
                 + "(SELECT COUNT(*) FROM customer), "
                 + "(SELECT COUNT(*) FROM staff)");
-        totals.vehicleTypes = toInt(row[0]);
-        totals.customerAccounts = toInt(row[1]);
-        totals.staffAccounts = toInt(row[2]);
+        totals.customerAccounts = toInt(row[0]);
+        totals.staffAccounts = toInt(row[1]);
     }
 
     private void loadOperationalSignals(EntityManager em, AnalyticsFilter filter, OperationalSignals signals) {
-        signals.visitedVehicles = 0;
-
-        signals.blacklistedAccounts = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT bl.blacklist_id) FROM blacklist_entry bl "
-                + "LEFT JOIN vehicle bv ON bv.vehicle_id = bl.vehicle_id "
-                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = bv.vehicle_type_id "
-                + "WHERE bl.created_at >= ? AND bl.created_at < ?");
-        signals.feedbacks = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
-                + "LEFT JOIN vehicle fv ON (sc.customer_id IS NOT NULL AND fv.customer_id = sc.customer_id) "
-                + "OR (NULLIF(BTRIM(sc.guest_plate), '') IS NOT NULL "
-                + "  AND UPPER(BTRIM(fv.license_plate)) = UPPER(BTRIM(sc.guest_plate))) "
-                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = fv.vehicle_type_id "
-                + "WHERE UPPER(BTRIM(sc.case_category)) = 'FEEDBACK' AND sc.created_at >= ? AND sc.created_at < ?");
-    }
-
-    private int countFiltered(EntityManager em, AnalyticsFilter filter, String baseSql) {
         List<Object> params = dateParams(filter);
-        StringBuilder sql = new StringBuilder(baseSql);
-        appendVehicleTypeFilter(sql, params, filter, "vt.vehicle_type_id");
-        return toInt(nativeScalar(em, sql.toString(), params));
+        signals.blacklistedAccounts = toInt(nativeScalar(em,
+                "SELECT COUNT(DISTINCT bl.blacklist_id) FROM blacklist_entry bl "
+                + "WHERE bl.created_at >= ? AND bl.created_at < ?",
+                params));
+        signals.feedbacks = toInt(nativeScalar(em,
+                "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
+                + "WHERE UPPER(BTRIM(sc.case_category)) = 'FEEDBACK' AND sc.created_at >= ? AND sc.created_at < ?",
+                params));
     }
 
     private void loadPeopleMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
-        List<Object> params = dateParams(filter);
-        StringBuilder customerSql = new StringBuilder(
-                "SELECT COUNT(*) FROM customer c WHERE c.created_at >= ? AND c.created_at < ?");
-        if (hasFacilityFilter(filter)) {
-            customerSql.append(" AND EXISTS (SELECT 1 FROM vehicle bv WHERE bv.customer_id = c.customer_id");
-            appendVehicleTypeFilter(customerSql, params, filter, "bv.vehicle_type_id");
-            customerSql.append(")");
-        }
-        data.customers = toInt(nativeScalar(em, customerSql.toString(), params));
-
-        params = dateParams(filter);
-        String sql = "SELECT COUNT(*) FROM vehicle WHERE created_at >= ? AND created_at < ?";
-        if (filter.getVehicleTypeId() != null) {
-            sql += " AND vehicle_type_id = ?";
-            params.add(filter.getVehicleTypeId());
-        }
-        data.vehicles = toInt(nativeScalar(em, sql, params));
-
-        params = dateParams(filter);
-        StringBuilder vehicleTypeSql = new StringBuilder(
-                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) FROM vehicle v "
-                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = v.vehicle_type_id "
-                + "WHERE v.created_at >= ? AND v.created_at < ?");
-        if (filter.getVehicleTypeId() != null) {
-            vehicleTypeSql.append(" AND v.vehicle_type_id = ?");
-            params.add(filter.getVehicleTypeId());
-        }
-        vehicleTypeSql.append(" GROUP BY COALESCE(vt.type_name, 'Unknown') ORDER BY COUNT(*) DESC");
-        for (Object[] row : nativeRows(em, vehicleTypeSql.toString(), params)) {
-            data.registeredVehicleTypes.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
-        }
+        data.customers = toInt(nativeScalar(em,
+                "SELECT COUNT(*) FROM customer c WHERE c.created_at >= ? AND c.created_at < ?",
+                dateParams(filter)));
     }
 
     private void loadReportSummary(EntityManager em, AnalyticsFilter filter, ReportData report) {
@@ -162,7 +115,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private void loadComparisonPair(EntityManager em, AnalyticsFilter filter, String grouping,
             LocalDate start, LocalDate end, String[] labels, List<TimeMetricRow> target) {
-        AnalyticsFilter comparisonFilter = new AnalyticsFilter(start, end, filter.getVehicleTypeId(), true);
+        AnalyticsFilter comparisonFilter = new AnalyticsFilter(start, end, true);
         List<TimeMetricRow> combined = new ArrayList<TimeMetricRow>();
         loadTimeBreakdown(em, comparisonFilter, grouping, combined);
         Map<String, TimeMetricRow> byLabel = new TreeMap<String, TimeMetricRow>();
@@ -215,7 +168,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             throw new IllegalArgumentException("Invalid " + grouping.toLowerCase(Locale.ROOT)
                     + " comparison period: " + period + ".");
         }
-        AnalyticsFilter periodFilter = new AnalyticsFilter(start, end, filter.getVehicleTypeId(), true);
+        AnalyticsFilter periodFilter = new AnalyticsFilter(start, end, true);
         List<TimeMetricRow> combined = new ArrayList<TimeMetricRow>();
         loadTimeBreakdown(em, periodFilter, grouping, combined);
         for (TimeMetricRow row : combined) {
@@ -284,16 +237,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     }
 
     private void loadNamedBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        // Booking vehicle-type breakdowns removed with booking feature.
-    }
-
-    private static boolean hasFacilityFilter(AnalyticsFilter filter) {
-        return filter.getVehicleTypeId() != null;
-    }
-
-    private static void appendVehicleTypeFilter(StringBuilder sql, List<Object> params, AnalyticsFilter filter,
-            String vehicleTypeCol) {
-        if (filter.getVehicleTypeId() != null) { sql.append(" AND ").append(vehicleTypeCol).append(" = ?"); params.add(filter.getVehicleTypeId()); }
+        // Booking breakdowns removed with booking feature.
     }
 
     private static List<Object> dateParams(AnalyticsFilter filter) {
@@ -312,37 +256,22 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return params;
     }
 
-    private static void addOptions(List<Option> target, List<Object[]> rows) {
-        for (Object[] row : rows) {
-            target.add(new Option(toInt(row[0]), toStr(row[1])));
-        }
-    }
-
     public static final class FilterOptions {
-        public final List<Option> vehicleTypes = new ArrayList<Option>();
-    }
-
-    public static class Option {
-        public final int id;
-        public final String name;
-        public Option(int id, String name) { this.id = id; this.name = name; }
     }
 
     public static final class SystemTotals {
-        public int vehicleTypes, customerAccounts, staffAccounts;
+        public int customerAccounts, staffAccounts;
     }
 
     public static final class OperationalSignals {
-        public int visitedVehicles, blacklistedAccounts, feedbacks;
+        public int blacklistedAccounts, feedbacks;
     }
 
     public static final class DashboardData {
         public final String startDate, endDate;
-        public int customers, vehicles;
+        public int customers;
         public final SystemTotals systemTotals = new SystemTotals();
         public final OperationalSignals operationalSignals = new OperationalSignals();
-        public final List<NamedMetricRow> vehicleTypes = new ArrayList<NamedMetricRow>();
-        public final List<NamedMetricRow> registeredVehicleTypes = new ArrayList<NamedMetricRow>();
         public final List<ActivityRow> activities = new ArrayList<ActivityRow>();
         public DashboardData(AnalyticsFilter filter) {
             startDate = filter.getStartDate().toString();
@@ -361,7 +290,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public final List<TimeMetricRow> byDay = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byWeek = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byMonth = new ArrayList<TimeMetricRow>();
-        public final List<NamedMetricRow> byVehicleType = new ArrayList<NamedMetricRow>();
         public ReportData(AnalyticsFilter filter) {
             startDate = filter.getStartDate().toString();
             endDate = filter.getEndDate().toString();

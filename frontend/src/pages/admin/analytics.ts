@@ -1,14 +1,7 @@
-export type AnalyticsOption = { id: number; name: string }
-
-export type AnalyticsFilterOptions = {
-  vehicleTypes: AnalyticsOption[]
-}
-
 export type AnalyticsFilters = {
   startDate: string
   endDate: string
   allTimes: boolean
-  vehicleTypeId: string
 }
 
 export type MetricRow = {
@@ -30,7 +23,6 @@ export function defaultAnalyticsFilters(): AnalyticsFilters {
     startDate: localDate(start),
     endDate: localDate(end),
     allTimes: false,
-    vehicleTypeId: '',
   }
 }
 

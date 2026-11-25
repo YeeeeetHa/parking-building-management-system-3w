@@ -1,6 +1,6 @@
 # SmartParking - Parking Building Management System
 
-SmartParking is a full-stack parking building management system for customer accounts, registered vehicle directories, feedback support, blacklist enforcement, staff operations, and management reporting.
+SmartParking is a full-stack parking building management system for customer accounts, feedback support, blacklist enforcement, staff operations, and management reporting.
 
 The repository contains two applications that run together during development:
 
@@ -30,24 +30,21 @@ The repository contains two applications that run together during development:
 
 ### Guest and customer flows
 
-- View vehicle types and public portal information.
-- Validate customer details and Vietnamese license-plate formats.
-- Submit feedback with auto-filled customer profile details and attachments.
+- View public portal information and submit feedback with auto-filled customer profile details and attachments.
 - Register customer accounts, log in with password or Google OAuth (with RS256 token and anti-replay nonce verification).
-- Self-service customer dashboard for managing registered vehicles, temporary plate verification requests, feedback history, and profile settings.
+- Self-service customer dashboard for managing feedback history and profile settings.
 - Seamless cross-tab session persistence for logged-in customer and staff sessions.
 
 ### Staff operations
 
 - Sign in with a staff account or a linked Google account.
-- View the operational dashboard (registered vehicles, new customers, feedback, and blacklist signals).
+- View the operational dashboard (new customers, feedback, and blacklist signals).
 - Manage customer blacklist entries and violation reports across staff roles.
 - Manage customer feedback items and operational exceptions.
 
 ### Manager and administrator operations
 
-- View analytics and comparative reports across vehicle types and customer/system signals.
-- Manage vehicle types (administrator only).
+- View analytics and comparative reports across customer and operational signals.
 - Manage system configuration and exception workflows.
 - Review and update customer feedback with staff notes and extended processing statuses (`pending`, `in_progress`, `resolved`, `rejected`, `open`, `closed`).
 - Create, edit, lock, unlock, and re-role staff accounts (administrator only).
@@ -274,8 +271,8 @@ Backend authorization is the source of truth. React route guards improve navigat
 
 | Role | Main access |
 |---|---|
-| `admin` | Full administration, staff management, vehicle type management, exception handling, and audit logs |
-| `manager` | Dashboard, customer accounts, registered vehicles, feedback, blacklist reports, and configuration |
+| `admin` | Full administration, staff management, system configuration, and audit logs |
+| `manager` | Dashboard, customer accounts, feedback, blacklist reports, and configuration |
 | `staff` | Customer feedback, blacklist reports, and the staff dashboard |
 | `attendant` | Operational dashboard and blacklist reports |
 
@@ -290,15 +287,13 @@ Staff login creates a random 256-bit opaque token. The backend accepts it throug
 | `/` | Public home and portal overview |
 | `/login` | Staff login with Google OAuth |
 | `/customer/register` | Customer account registration |
-| `/customer/dashboard` | Customer dashboard, vehicles, and settings |
+| `/customer/dashboard` | Customer dashboard, feedback history, and settings |
 | `/forgot-password`, `/reset-password` | OTP password recovery |
 | `/customer/feedback` | Submit customer feedback with attachments |
 | `/staff/dashboard` | Staff operational dashboard |
 | `/staff/blacklist` | Blacklisted accounts and violation reports |
 | `/admin/dashboard` | Manager/admin operational overview |
-| `/admin/facility` | Vehicle type management |
-| `/admin/vehicles` | Registered vehicles directory |
-| `/admin/customers` | Customer accounts and special plate approvals |
+| `/admin/customers` | Customer accounts management |
 | `/admin/staff-management` | Staff administration |
 | `/admin/customer-feedback` | Feedback management and supervisor review |
 | `/admin/audit-logs` | System audit log viewer |
@@ -316,33 +311,28 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Auth | `POST /api/v1/auth/forgot-password` | Send reset OTP |
 | Auth | `POST /api/v1/auth/verify-otp` | Verify reset OTP |
 | Auth | `POST /api/v1/auth/reset-password` | Store a new password |
-| Customer | `/api/v1/customer/*` | Customer profile, registered vehicles, alerts, feedback |
-| Public | `GET /api/v1/public/vehicle-types` | Active vehicle types |
+| Customer | `/api/v1/customer/*` | Customer profile, password, alerts, feedback |
 | Public | `POST /api/v1/public/blacklist-check` | Public blacklist identifier check |
 | Public | `GET /api/v1/public/config` | Public upload limits configuration |
-| Admin | `/api/v1/vehicle-types/*` | Vehicle type CRUD and safe fallback re-assignment |
-| Admin | `GET /api/v1/vehicles` | Registered vehicles directory |
 | Admin | `/api/v1/system-config` | Manage system configuration |
-| Analytics | `GET /api/v1/analytics/filters` | List vehicle-type filters |
-| Analytics | `GET /api/v1/dashboard/admin`, `GET /api/v1/dashboard/staff` | Filtered customer, vehicle, and operational signal metrics |
-| Admin | `/api/v1/refund-exceptions/*` | Manage special plate approval and operational exception records |
+| Analytics | `GET /api/v1/reports/filters` | List analytics filter options |
+| Analytics | `GET /api/v1/dashboard/staff` | Filtered customer, feedback, and blacklist metrics |
 | Admin | `/api/v1/staff`, `/lock`, `/role` | Manage staff accounts |
 | Blacklist | `/api/v1/blacklist`, `/api/v1/blacklist-reports/*` | Customer account blacklisting and violation reports |
-| Feedback | `POST /api/v1/public/feedback`, `/api/v1/feedbacks/*` | Customer feedback submission and management |
+| Feedback | `POST /api/v1/public/feedback`, `/api/v1/feedback/*` | Customer feedback submission and management |
 
 Import `docs/SmartParking.postman_collection.json` for request examples and a smoke-test workflow.
 
 ## Database
 
-The main schema includes 11 tables across identity, vehicle, support, and operations:
+The main schema includes 9 tables across identity, support, and operations:
 
 | Area | Tables |
 |---|---|
-| Identity & auth | `customer`, `staff`, `otp_token` |
-| Vehicles | `vehicle_type`, `vehicle` |
+| Identity & auth | `customer`, `staff` |
 | Operations & support | `support_case`, `case_attachment`, `operational_exception`, `blacklist_entry`, `system_config`, `audit_log`, `system_notification` |
 
-Customer details and accounts are managed in `customer`, linking registered `vehicle` records and support cases.
+Customer details and accounts are managed in `customer`, linking support cases and blacklist records.
 
 Seed data is for local development only. It includes shared/plain-text development passwords that are accepted for backward compatibility. New and reset passwords are stored with PBKDF2-HMAC-SHA256.
 
@@ -369,11 +359,10 @@ Build the WAR with NetBeans or `ant clean dist`, then use the Postman collection
 
 Recommended end-to-end scenarios:
 
-1. Customer account registration, password login, Google OAuth, and vehicle management.
-2. Temporary plate registration and manager approval/rejection workflow.
-3. Customer feedback submission with image/video attachments and staff handling.
-4. Access to protected routes with each role.
-5. Invalid, expired, and resent password-reset OTPs.
+1. Customer account registration, password login, Google OAuth, and profile management.
+2. Customer feedback submission with image/video attachments and staff handling.
+3. Access to protected routes with each role.
+4. Invalid, expired, and resent password-reset OTPs.
 
 ## Security and production readiness
 

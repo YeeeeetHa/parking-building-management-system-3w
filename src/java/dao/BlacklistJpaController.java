@@ -21,13 +21,12 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
             "SELECT b.blacklist_id, "
             + "COALESCE(NULLIF(c.name, ''), NULLIF(b.subject_name, ''), 'Unknown'), "
             + "COALESCE(NULLIF(c.email, ''), b.subject_email), "
-            + "COALESCE(NULLIF(v.license_plate, ''), b.subject_plate), "
+            + "b.subject_plate, "
             + "b.reason, b.reported_by_staff_id, reporter.name, b.created_at, "
             + "b.reviewed_by_staff_id, reviewer.name, b.updated_at, "
             + "b.entry_type, CAST(NULL AS INTEGER) "
             + "FROM blacklist_entry b "
             + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
-            + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
             + "LEFT JOIN staff reporter ON reporter.staff_id = b.reported_by_staff_id "
             + "LEFT JOIN staff reviewer ON reviewer.staff_id = b.reviewed_by_staff_id ";
 
@@ -35,7 +34,7 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
             "SELECT b.blacklist_id, "
             + "COALESCE(NULLIF(c.name, ''), NULLIF(b.subject_name, ''), 'Unknown'), "
             + "COALESCE(NULLIF(c.email, ''), b.subject_email), "
-            + "COALESCE(NULLIF(v.license_plate, ''), b.subject_plate), "
+            + "b.subject_plate, "
             + "b.reason, b.evidence_url, "
             + "CASE WHEN b.status = 'PENDING_REVIEW' THEN 'PENDING' WHEN b.status = 'ACTIVE' THEN 'APPROVED' ELSE b.status END, "
             + "b.reported_by_staff_id, reporter.name, b.created_at, "
@@ -43,7 +42,6 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
             + "b.review_note, CASE WHEN b.status = 'ACTIVE' THEN b.blacklist_id ELSE NULL END "
             + "FROM blacklist_entry b "
             + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
-            + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
             + "LEFT JOIN staff reporter ON reporter.staff_id = b.reported_by_staff_id "
             + "LEFT JOIN staff reviewer ON reviewer.staff_id = b.reviewed_by_staff_id ";
 
@@ -77,14 +75,13 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
             int id = inTx(em -> {
                 ensureIdentifiersAvailable(em, normalizedEmail, normalizedPlate, null);
                 Integer customerId = resolveCustomerId(em, normalizedEmail);
-                Integer vehicleId = resolveVehicleId(em, normalizedPlate);
                 int createdId = toInt(nativeScalar(em,
                         "INSERT INTO blacklist_entry "
-                        + "(entry_type, status, customer_id, vehicle_id, subject_name, subject_email, subject_plate, "
+                        + "(entry_type, status, customer_id, subject_name, subject_email, subject_plate, "
                         + "reason, reported_by_staff_id, reviewed_by_staff_id, reviewed_at) "
-                        + "VALUES ('MANUAL', 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0)) "
+                        + "VALUES ('MANUAL', 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0)) "
                         + "RETURNING blacklist_id",
-                        customerId, vehicleId, name, normalizedEmail, normalizedPlate, reasonFinal, staffId, staffId));
+                        customerId, name, normalizedEmail, normalizedPlate, reasonFinal, staffId, staffId));
                 recordAudit(em, staffId, "BLACKLIST", "BLACKLIST_CREATED", createdId,
                         "email=" + safe(normalizedEmail) + "; license_plate=" + safe(normalizedPlate));
                 return createdId;
@@ -122,13 +119,12 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
                 }
                 ensureIdentifiersAvailable(em, normalizedEmail, normalizedPlate, Integer.valueOf(blacklistId));
                 Integer customerId = resolveCustomerId(em, normalizedEmail);
-                Integer vehicleId = resolveVehicleId(em, normalizedPlate);
                 nativeUpdate(em,
-                        "UPDATE blacklist_entry SET customer_id = ?, vehicle_id = ?, "
+                        "UPDATE blacklist_entry SET customer_id = ?, "
                         + "subject_name = ?, subject_email = ?, subject_plate = ?, reason = ?, "
                         + "reviewed_by_staff_id = ?, reviewed_at = LOCALTIMESTAMP(0), updated_at = LOCALTIMESTAMP(0) "
                         + "WHERE blacklist_id = ?",
-                        customerId, vehicleId, name, normalizedEmail, normalizedPlate, reasonFinal, staffId, blacklistId);
+                        customerId, name, normalizedEmail, normalizedPlate, reasonFinal, staffId, blacklistId);
                 recordAudit(em, staffId, "BLACKLIST", "BLACKLIST_UPDATED", blacklistId,
                         "email=" + safe(normalizedEmail) + "; license_plate=" + safe(normalizedPlate));
             });
@@ -147,10 +143,9 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
     public boolean delete(int blacklistId, int staffId) {
         return inTx(em -> {
             Object[] identifiers = nativeSingleRow(em,
-                    "SELECT COALESCE(c.email, b.subject_email), COALESCE(v.license_plate, b.subject_plate) "
+                    "SELECT COALESCE(c.email, b.subject_email), b.subject_plate "
                     + "FROM blacklist_entry b "
                     + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
-                    + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
                     + "WHERE b.blacklist_id = ? FOR UPDATE OF b",
                     blacklistId);
             if (identifiers == null) {
@@ -180,13 +175,12 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
                 + "WHERE b.status = 'ACTIVE' AND ("
                 + "  (CAST(? AS VARCHAR) IS NOT NULL AND (LOWER(BTRIM(COALESCE(b.subject_email, ''))) = CAST(? AS VARCHAR) "
                 + "    OR LOWER(BTRIM(COALESCE(c.email, ''))) = CAST(? AS VARCHAR))) "
-                + "  OR (CAST(? AS VARCHAR) IS NOT NULL AND ("
-                + "    " + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, '')") + " = CAST(? AS VARCHAR) "
-                + "    OR " + String.format(NORM_PLATE_EXPR, "COALESCE(v.license_plate, '')") + " = CAST(? AS VARCHAR)))"
+                + "  OR (CAST(? AS VARCHAR) IS NOT NULL AND "
+                + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, '')") + " = CAST(? AS VARCHAR))"
                 + ") AND (CAST(? AS VARCHAR) IS NULL OR b.entry_type = CAST(? AS VARCHAR)) "
                 + "ORDER BY b.blacklist_id LIMIT 1",
                 normalizedEmail, normalizedEmail, normalizedEmail,
-                plateKey, plateKey, plateKey,
+                plateKey, plateKey,
                 entryType, entryType);
         return row == null ? null : toRecord(row);
     }
@@ -207,11 +201,9 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
         String pk = plateKey(normalizedPlate);
         return toLong(nativeScalar(
                 "SELECT COUNT(1) FROM blacklist_entry b "
-                + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
-                + "WHERE b.status = 'ACTIVE' AND ("
-                + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, '')") + " = ? OR "
-                + String.format(NORM_PLATE_EXPR, "COALESCE(v.license_plate, '')") + " = ?)",
-                pk, pk)) > 0L;
+                + "WHERE b.status = 'ACTIVE' AND "
+                + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, '')") + " = ?",
+                pk)) > 0L;
     }
 
     public boolean isCustomerAccountBlacklisted(Integer customerId, String email) {
@@ -222,15 +214,10 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
         return toLong(nativeScalar(
                 "SELECT COUNT(1) FROM customer c WHERE "
                 + "((CAST(? AS INTEGER) IS NOT NULL AND c.customer_id = CAST(? AS INTEGER)) "
-                + "OR (CAST(? AS VARCHAR) IS NOT NULL AND LOWER(BTRIM(c.email)) = CAST(? AS VARCHAR))) AND ("
+                + "OR (CAST(? AS VARCHAR) IS NOT NULL AND LOWER(BTRIM(c.email)) = CAST(? AS VARCHAR))) AND "
                 + "EXISTS (SELECT 1 FROM blacklist_entry b LEFT JOIN customer bc ON bc.customer_id = b.customer_id "
                 + "  WHERE b.status = 'ACTIVE' AND (b.customer_id = c.customer_id "
-                + "    OR LOWER(NULLIF(BTRIM(COALESCE(b.subject_email, bc.email, '')), '')) = LOWER(NULLIF(BTRIM(c.email), '')))) "
-                + "OR EXISTS (SELECT 1 FROM vehicle v JOIN blacklist_entry b ON b.status = 'ACTIVE' "
-                + "  LEFT JOIN vehicle bv ON bv.vehicle_id = b.vehicle_id "
-                + "  WHERE v.customer_id = c.customer_id AND (b.vehicle_id = v.vehicle_id "
-                + "    OR " + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, bv.license_plate, '')")
-                + "       = " + String.format(NORM_PLATE_EXPR, "v.license_plate") + ")))",
+                + "    OR LOWER(NULLIF(BTRIM(COALESCE(b.subject_email, bc.email, '')), '')) = LOWER(NULLIF(BTRIM(c.email), ''))))",
                 customerId, customerId, normalizedEmail, normalizedEmail)) > 0L;
     }
 
@@ -270,23 +257,21 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
                 if (toLong(nativeScalar(em,
                         "SELECT COUNT(1) FROM blacklist_entry b "
                         + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
-                        + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
                         + "WHERE b.entry_type = 'REPORTED' AND b.status = 'PENDING_REVIEW' "
                         + "AND ((CAST(? AS VARCHAR) IS NOT NULL AND LOWER(BTRIM(COALESCE(b.subject_email, c.email, ''))) = CAST(? AS VARCHAR)) "
-                        + "OR (CAST(? AS VARCHAR) IS NOT NULL AND " + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, v.license_plate, '')") + " = CAST(? AS VARCHAR)))",
+                        + "OR (CAST(? AS VARCHAR) IS NOT NULL AND " + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, '')") + " = CAST(? AS VARCHAR)))",
                         normalizedEmail, normalizedEmail, pk, pk)) > 0L) {
                     throw new BlacklistException("DUPLICATE_PENDING_REPORT",
                             "A pending report already exists for that email or license plate.");
                 }
                 Integer customerId = resolveCustomerId(em, normalizedEmail);
-                Integer vehicleId = resolveVehicleId(em, normalizedPlate);
                 int id = toInt(nativeScalar(em,
                         "INSERT INTO blacklist_entry "
-                        + "(entry_type, status, customer_id, vehicle_id, "
+                        + "(entry_type, status, customer_id, "
                         + "subject_name, subject_email, subject_plate, reason, evidence_url, reported_by_staff_id) "
-                        + "VALUES ('REPORTED', 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?, ?) "
+                        + "VALUES ('REPORTED', 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?) "
                         + "RETURNING blacklist_id",
-                        customerId, vehicleId,
+                        customerId,
                         name, normalizedEmail, normalizedPlate, normalizedReason, normalizedEvidence, reporterStaffId));
                 recordAudit(em, reporterStaffId, "REPORT", "BLACKLIST_REPORT_CREATED", id,
                         "email=" + safe(normalizedEmail) + "; license_plate=" + safe(normalizedPlate));
@@ -313,10 +298,9 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
             inTxVoid(em -> {
                 Object[] report = nativeSingleRow(em,
                         "SELECT COALESCE(c.name, b.subject_name), COALESCE(c.email, b.subject_email), "
-                        + "COALESCE(v.license_plate, b.subject_plate), b.reason, b.status "
+                        + "b.subject_plate, b.reason, b.status "
                         + "FROM blacklist_entry b "
                         + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
-                        + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
                         + "WHERE b.blacklist_id = ? FOR UPDATE OF b", reportId);
                 if (report == null) {
                     throw new BlacklistException("REPORT_NOT_FOUND", "Blacklist report was not found.");
@@ -362,10 +346,9 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
         String pk = plate == null ? null : plateKey(plate);
         String sql = "SELECT COUNT(1) FROM blacklist_entry b "
                 + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
-                + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
                 + "WHERE b.status = 'ACTIVE' AND ("
                 + "  (CAST(? AS VARCHAR) IS NOT NULL AND LOWER(BTRIM(COALESCE(b.subject_email, c.email, ''))) = CAST(? AS VARCHAR)) "
-                + "  OR (CAST(? AS VARCHAR) IS NOT NULL AND " + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, v.license_plate, '')") + " = CAST(? AS VARCHAR))"
+                + "  OR (CAST(? AS VARCHAR) IS NOT NULL AND " + String.format(NORM_PLATE_EXPR, "COALESCE(b.subject_plate, '')") + " = CAST(? AS VARCHAR))"
                 + ")"
                 + (excludedId != null ? " AND b.blacklist_id <> ?" : "");
         long count = excludedId != null
@@ -381,13 +364,6 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
         if (normalizedEmail == null) return null;
         return toNullableInt(nativeScalar(em,
                 "SELECT customer_id FROM customer WHERE LOWER(BTRIM(email)) = ? LIMIT 1", normalizedEmail));
-    }
-
-    private Integer resolveVehicleId(EntityManager em, String normalizedPlate) {
-        if (normalizedPlate == null) return null;
-        return toNullableInt(nativeScalar(em,
-                "SELECT vehicle_id FROM vehicle WHERE " + String.format(NORM_PLATE_EXPR, "license_plate") + " = ? LIMIT 1",
-                plateKey(normalizedPlate)));
     }
 
     private void recordAudit(EntityManager em, Integer staffId, String kind, String action, int id, String detail) {

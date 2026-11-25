@@ -41,8 +41,8 @@ public class InputValidator {
     }
 
     /**
-     * Checks whether a license plate matches either the motorbike or car
-     * pattern. Use this when the vehicle type is not yet known.
+     * Checks whether a license plate matches either the motorbike, car, or
+     * temporary pattern.
      *
      * @param plate the license plate string to validate
      * @return true if the plate matches a known pattern
@@ -55,28 +55,6 @@ public class InputValidator {
         return normalized.matches(ParkingConstants.MOTORBIKE_PLATE_PATTERN)
                 || normalized.matches(ParkingConstants.CAR_PLATE_PATTERN)
                 || normalized.matches(ParkingConstants.TEMP_PLATE_PATTERN);
-    }
-
-    /**
-     * Checks whether a license plate matches the pattern corresponding to the
-     * given vehicle type.
-     *
-     * @param plate         the license plate string to validate
-     * @param vehicleTypeId 1 for motorbike, any other value for car
-     * @return true if the plate matches the expected pattern for the vehicle
-     *         type
-     */
-    public static boolean isValidLicensePlate(String plate, int vehicleTypeId) {
-        if (HelperUtils.blank(plate)) {
-            return false;
-        }
-        String normalized = plate.trim().toUpperCase();
-        if (normalized.matches(ParkingConstants.TEMP_PLATE_PATTERN)) {
-            return true;
-        }
-        return vehicleTypeId == 1
-                ? normalized.matches(ParkingConstants.MOTORBIKE_PLATE_PATTERN)
-                : normalized.matches(ParkingConstants.CAR_PLATE_PATTERN);
     }
 
     /**

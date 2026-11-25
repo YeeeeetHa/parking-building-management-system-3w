@@ -24,7 +24,7 @@ export default function AccountPasswordResetPage() {
   const session = readSession()
   const role = (session.role || session.staffRole || "").trim().toLowerCase()
   const homePath = role === "admin"
-    ? "/admin/facility"
+    ? "/admin/staff-management"
     : role === "manager" ? "/admin/dashboard" : "/staff/dashboard"
 
   /* State */

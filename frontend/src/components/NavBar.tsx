@@ -26,8 +26,6 @@ export interface CustomerNotification {
   message: string;
   link?: string;
   blacklistDetails?: BlacklistDetails;
-  licensePlate?: string;
-  status?: string;
 }
 
 /* ── Component ──────────────────────────────────────────────────────────── */
@@ -174,7 +172,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
   };
 
   const staffDashboardPath = staffRole === "admin"
-    ? "/admin/facility"
+    ? "/admin/staff-management"
     : staffRole === "staff" || staffRole === "attendant"
       ? "/staff/dashboard"
       : "/admin/dashboard";
@@ -319,7 +317,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
                         </div>
                         <div className={styles.popoverMenu}>
                           <Link
-                            to="/customer/dashboard?tab=vehicles"
+                            to="/customer/dashboard?tab=feedback"
                             className={styles.menuItem}
                             onClick={() => setOpen(false)}
                           >

@@ -30,16 +30,12 @@ export const ENDPOINTS = {
   public: {
     config: '/api/v1/public/config',
     blacklistCheck: '/api/v1/public/blacklist-check',
-    vehicleTypes: '/api/v1/public/vehicle-types',
     feedback: '/api/v1/public/feedback',
   },
   customer: {
     profile: '/api/v1/customer/profile',
     profileEmailOtp: '/api/v1/customer/profile/email-otp',
     password: '/api/v1/customer/password',
-    vehicles: '/api/v1/customer/vehicles',
-    vehicleById: (id: string | number) => `/api/v1/customer/vehicles/${enc(id)}`,
-    vehicleAlerts: '/api/v1/customer/vehicle-alerts',
     feedback: '/api/v1/customer/feedback',
     notifications: '/api/v1/customer/notifications',
     markNotificationRead: (id: string | number) => `/api/v1/customer/notifications/${enc(id)}/read`,
@@ -51,13 +47,6 @@ export const ENDPOINTS = {
     notifications: '/api/v1/me/notifications',
     markNotificationRead: (id: string | number) => `/api/v1/me/notifications/${enc(id)}/read`,
     markAllNotificationsRead: '/api/v1/me/notifications/read-all',
-  },
-  facility: {
-    vehicleTypes: '/api/v1/vehicle-types',
-    vehicleTypeById: (id: string | number) => `/api/v1/vehicle-types/${enc(id)}`,
-  },
-  vehicles: {
-    root: '/api/v1/vehicles',
   },
   blacklist: {
     root: '/api/v1/blacklist',
@@ -82,12 +71,6 @@ export const ENDPOINTS = {
     byId: (id: string | number) => `/api/v1/staff/${enc(id)}`,
     lock: (id: string | number) => `/api/v1/staff/${enc(id)}/lock`,
     role: (id: string | number) => `/api/v1/staff/${enc(id)}/role`,
-  },
-  refundExceptions: {
-    root: '/api/v1/refund-exceptions',
-    byId: (id: string | number) => `/api/v1/refund-exceptions/${enc(id)}`,
-    resolve: (id: string | number) => `/api/v1/refund-exceptions/${enc(id)}/resolve`,
-    reject: (id: string | number) => `/api/v1/refund-exceptions/${enc(id)}/reject`,
   },
   systemConfig: '/api/v1/system-config',
   dashboard: {

@@ -17,11 +17,11 @@ const NAV_SECTIONS = [
 
 const FEATURES = [
   {
-    icon: 'bi-car-front-fill',
+    icon: 'bi-person-badge-fill',
     bg: 'var(--sp-primary-soft)',
     color: 'var(--sp-link)',
-    title: 'Vehicle Directory',
-    desc: 'Register and manage your vehicles, registration documents, and account details in one place.',
+    title: 'Customer Portal',
+    desc: 'Manage your customer profile, account security settings, and notifications in one place.',
   },
   {
     icon: 'bi-chat-dots-fill',
@@ -69,7 +69,7 @@ export default function HomePage() {
   const { customer, isAuthenticated: isCustomerAuthenticated } = useCustomerAuth()
   const { role: staffRole, isAuthenticated: isStaffAuthenticated } = useAuth()
   const dashboardPath = staffRole === 'admin'
-    ? '/admin/facility'
+    ? '/admin/staff-management'
     : staffRole === 'staff' || staffRole === 'attendant'
       ? '/staff/dashboard'
       : '/admin/dashboard'
@@ -290,7 +290,7 @@ export default function HomePage() {
                   <>
                     <Link to={dashboardPath} className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
                       <i className="bi bi-speedometer2 me-2 text-primary" />
-                      {staffRole === 'admin' ? 'Facility Console' : 'Staff Dashboard'}
+                      {staffRole === 'admin' ? 'Admin Console' : 'Staff Dashboard'}
                     </Link>
                     <Link to="/admin/profile" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
                       <i className="bi bi-person-circle me-2 text-secondary" />
@@ -367,7 +367,7 @@ export default function HomePage() {
                     </div>
                     <div className={styles.popoverMenu}>
                       <Link
-                        to="/customer/dashboard?tab=vehicles"
+                        to="/customer/dashboard?tab=feedback"
                         className={styles.menuItem}
                         onClick={() => setAvatarOpen(false)}
                       >
@@ -448,7 +448,7 @@ export default function HomePage() {
                         onClick={() => setAvatarOpen(false)}
                       >
                         <i className="bi bi-speedometer2 me-2 text-primary" />
-                        {staffRole === 'admin' ? 'Facility Console' : 'Staff Dashboard'}
+                        {staffRole === 'admin' ? 'Admin Console' : 'Staff Dashboard'}
                       </Link>
                       <Link
                         to="/admin/profile"
@@ -512,20 +512,17 @@ export default function HomePage() {
               Smart Parking <span>for Every Driver</span>
             </h1>
             <p className={styles.heroPAnim}>
-              Customer accounts, registered vehicles, feedback support, and facility administration — all in one unified
+              Customer accounts, feedback support, and facility administration — all in one unified
               platform built for modern parking operations.
             </p>
             <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
               {isStaffAuthenticated ? (
                 staffRole === 'admin' ? (
                   <>
-                    <Link to="/admin/facility" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                      <i className="bi bi-car-front-fill" /> Vehicle Types
-                    </Link>
-                    <Link to="/admin/staff-management" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                    <Link to="/admin/staff-management" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                       <i className="bi bi-people-fill" /> Staff Management
                     </Link>
-                    <Link to="/admin/audit-logs" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                    <Link to="/admin/audit-logs" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
                       <i className="bi bi-journal-text" /> System Audit Logs
                     </Link>
                     <Link to="/admin/system-config" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
@@ -537,10 +534,7 @@ export default function HomePage() {
                     <Link to="/admin/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                       <i className="bi bi-speedometer2" /> Management Dashboard
                     </Link>
-                    <Link to="/admin/vehicles" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                      <i className="bi bi-car-front-fill" /> Registered Vehicles
-                    </Link>
-                    <Link to="/admin/customers" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                    <Link to="/admin/customers" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
                       <i className="bi bi-person-badge-fill" /> Customer Accounts
                     </Link>
                   </>
@@ -590,7 +584,7 @@ export default function HomePage() {
               <p>
                 Welcome to the SmartParking Management Platform - a modern solution built for
                 efficient, real-time parking operations. Our system streamlines customer account
-                management, registered vehicle directories, and operational oversight.
+                management, feedback handling, and operational oversight.
               </p>
               <p>
                 Whether you're a driver looking for available space or a staff member managing daily

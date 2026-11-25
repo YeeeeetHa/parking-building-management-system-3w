@@ -1,13 +1,8 @@
-import type { ReactNode } from 'react'
-import type {
-  AnalyticsFilterOptions,
-  AnalyticsFilters,
-} from './analytics'
+import type { AnalyticsFilters } from './analytics'
 
 type Props = {
   filters: AnalyticsFilters
   loading: boolean
-  options: AnalyticsFilterOptions | null
   onChange: (filters: AnalyticsFilters) => void
   onReset: () => void
   onSubmit: (filters?: AnalyticsFilters) => void
@@ -16,7 +11,6 @@ type Props = {
 export default function AnalyticsFilterBar({
   filters,
   loading,
-  options,
   onChange,
   onReset,
   onSubmit,
@@ -34,18 +28,6 @@ export default function AnalyticsFilterBar({
   return (
     <section className="sp-card sp-filter-panel">
       <div className="sp-filter-single-row without-source">
-        <FilterSelect
-          className="sp-filter-field"
-          label="Vehicle Type"
-          value={filters.vehicleTypeId}
-          onChange={(value) => update('vehicleTypeId', value)}
-        >
-          <option value="">All vehicle types</option>
-          {(options?.vehicleTypes || []).map((option) => (
-            <option key={option.id} value={option.id}>{option.name}</option>
-          ))}
-        </FilterSelect>
-
         <FilterInput
           className="sp-filter-field"
           disabled={filters.allTimes}
@@ -117,33 +99,6 @@ function FilterInput({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-    </div>
-  )
-}
-
-function FilterSelect({
-  className = 'col-12 col-md-3 col-xl-2 sp-filter-field',
-  label,
-  value,
-  onChange,
-  children,
-}: {
-  className?: string
-  label: string
-  value: string
-  onChange: (value: string) => void
-  children: ReactNode
-}) {
-  return (
-    <div className={className}>
-      <label className="sp-filter-label">{label}</label>
-      <select
-        className="form-select form-select-sm"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {children}
-      </select>
     </div>
   )
 }

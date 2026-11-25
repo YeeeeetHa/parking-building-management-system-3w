@@ -14,7 +14,7 @@ const actions = [
     icon: 'bi-person-badge-fill',
     iconClass: styles.iconPurple,
     title: 'Customer Dashboard',
-    description: 'Sign in to manage your account, registered vehicles, and profile settings.',
+    description: 'Sign in to manage your account, feedback history, and profile settings.',
     action: 'Access portal',
   },
   {
@@ -55,7 +55,7 @@ export default function CustomerEntryPage() {
           <span className={styles.eyebrow}>Customer Portal</span>
           <h1>Park smarter, not harder</h1>
           <p>
-            Sign in to manage your registered vehicles, submit feedback, and keep your profile up to date!
+            Sign in to view your feedback history, submit new feedback, and keep your profile up to date!
           </p>
           {isAuthenticated && customer && (
             <div className="alert alert-success d-inline-flex align-items-center gap-2 mt-3 px-4 py-2 rounded-pill shadow-sm" style={{ background: 'var(--sp-primary-soft)', border: '1px solid var(--sp-primary-soft)', color: 'var(--sp-primary)' }}>
@@ -65,7 +65,7 @@ export default function CustomerEntryPage() {
           )}
         </header>
 
-        {/* Renders parking hours & QR access info */}
+        {/* Renders parking hours & portal info */}
         <section className={styles.statusStrip} aria-label="Parking information">
           <div>
             <i className="bi bi-clock-fill" />
@@ -73,7 +73,7 @@ export default function CustomerEntryPage() {
           </div>
           <div>
             <i className="bi bi-shield-check text-success" />
-            Verified vehicle directory
+            Secure customer portal
           </div>
         </section>
 

@@ -1,14 +1,11 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { AttachmentLightbox } from '../admin/adminShared'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
-import { getPlateRule, formatLicensePlateInput } from '../../utils/plateUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
-import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
 
 interface FeedbackRecord {
@@ -25,75 +22,33 @@ interface FeedbackRecord {
   handledBy: string | null;
 }
 
-interface VehicleRecord {
-  vehicleId: number;
-  licensePlate: string;
-  vehicleTypeId: number;
-  vehicleTypeName: string;
-  model: string;
-  color: string;
-  registrationCard?: string;
-  createdAt?: string;
-  approved?: boolean;
-}
-
 type AccountBlacklistStatus = {
   emailBlacklisted: boolean;
   emailReason?: string;
   emailSupportPhone?: string;
-  blacklistedPlates: Array<{ licensePlate: string; reason: string; supportPhone: string }>;
-}
-
-function collectAccountPlates(
-  vehicles: VehicleRecord[],
-) {
-  return Array.from(new Set(
-    vehicles
-      .map((vehicle) => vehicle.licensePlate?.trim().toUpperCase())
-      .filter((plate): plate is string => Boolean(plate)),
-  ))
 }
 
 async function fetchAccountBlacklistStatus(
   email: string,
-  plates: string[],
 ): Promise<AccountBlacklistStatus> {
-  const [emailResult, ...plateResults] = await Promise.all([
-    checkBlacklistIdentifiers({ email }),
-    ...plates.map((licensePlate) => checkBlacklistIdentifiers({ licensePlate })),
-  ])
+  const emailResult = await checkBlacklistIdentifiers({ email })
   return {
     emailBlacklisted: emailResult.emailBlacklisted,
     emailReason: emailResult.emailDetails?.reason,
     emailSupportPhone: emailResult.emailDetails?.supportPhone,
-    blacklistedPlates: plates.flatMap((licensePlate, index) => {
-      const result = plateResults[index]
-      if (!result?.licensePlateBlacklisted) return []
-      return [{
-        licensePlate,
-        reason: result.licensePlateDetails?.reason || 'No specific reason was provided by parking staff.',
-        supportPhone: result.licensePlateDetails?.supportPhone || SUPPORT_PHONE,
-      }]
-    }),
   }
-}
-
-const TEMP_PLATE_PATTERN = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
-
-function isTemporaryPlate(value: string): boolean {
-  return TEMP_PLATE_PATTERN.test((value ?? '').trim())
 }
 
 /**
  * CustomerDashboardPage — main account hub displaying quick actions,
- * registered vehicles, feedback history, and profile settings.
+ * feedback history, and profile settings.
  */
 export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab') as 'vehicles' | 'feedback' | 'settings' | null
-  const VALID_CUSTOMER_DASHBOARD_TABS = ['vehicles', 'feedback', 'settings'] as const
+  const tabParam = searchParams.get('tab') as 'feedback' | 'settings' | null
+  const VALID_CUSTOMER_DASHBOARD_TABS = ['feedback', 'settings'] as const
   type CustomerDashboardTab = typeof VALID_CUSTOMER_DASHBOARD_TABS[number]
   const { isAuthenticated, customer, token } = useCustomerAuth()
 
@@ -107,7 +62,7 @@ export default function CustomerDashboardPage() {
         return saved
       }
     } catch { }
-    return 'vehicles'
+    return 'feedback'
   })
 
   const setActiveTab = (tab: CustomerDashboardTab) => {
@@ -132,22 +87,9 @@ export default function CustomerDashboardPage() {
   }, [tabParam])
 
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
-  const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
-
-  const sortedVehicles = useMemo(() => {
-    return [...vehicles].sort((a, b) => {
-      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0
-      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0
-      return dateB - dateA
-    })
-  }, [vehicles])
-
-  const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
-  const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
-  const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [blacklistStatus, setBlacklistStatus] = useState<AccountBlacklistStatus>(
-    { emailBlacklisted: false, blacklistedPlates: [] },
+    { emailBlacklisted: false },
   )
 
   // Profile Settings & Password form state
@@ -192,272 +134,12 @@ export default function CustomerDashboardPage() {
   // Per-field validation errors for the profile form
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
 
-  // Vehicle management states
-  const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
-  const [showTempPlateReviewModal, setShowTempPlateReviewModal] = useState(false)
-  const [tempPlateReviewPlate, setTempPlateReviewPlate] = useState('')
-  const [submittingVehicle, setSubmittingVehicle] = useState(false)
-  const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
-  const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
-  const [showEditVehicleModal, setShowEditVehicleModal] = useState(false)
-  const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
-  const [editVehicleForm, setEditVehicleForm] = useState({
-    vehicleId: 0,
-    licensePlate: '',
-    model: '',
-    color: '',
-  })
-
   useEffect(() => {
     if (location.state && typeof location.state === 'object' && 'message' in location.state) {
       setToast({ type: 'danger', message: String((location.state as any).message) })
       window.history.replaceState({}, document.title)
     }
   }, [location])
-
-  const [modalError, setModalError] = useState<string | null>(null)
-  const [tempDocFile, setTempDocFile] = useState<File | null>(null)
-  const [registrationCardFile, setRegistrationCardFile] = useState<File | null>(null)
-  const [addVehicleForm, setAddVehicleForm] = useState({
-    licensePlate: '',
-    vehicleTypeId: '',
-    model: '',
-    color: '',
-    tempDocId: '',
-  })
-
-  const resetAddVehicleForm = () => {
-    setAddVehicleForm({
-      licensePlate: '',
-      vehicleTypeId: '',
-      model: '',
-      color: '',
-      tempDocId: '',
-    })
-    setTempDocFile(null)
-    setRegistrationCardFile(null)
-    setModalError(null)
-    setShowAddVehicleModal(false)
-  }
-
-  const handleAddVehicleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setModalError(null)
-    const { licensePlate, vehicleTypeId, model, color } = addVehicleForm
-
-    if (!vehicleTypeId) {
-      setModalError("Please select a vehicle type first.")
-      return
-    }
-
-    if (!licensePlate.trim()) {
-      setModalError("License plate is required.")
-      return
-    }
-
-    const normalizedPlate = formatLicensePlateInput(licensePlate, vehicleTypeId)
-    const isTempPlate = isTemporaryPlate(normalizedPlate)
-    const rule = getPlateRule(vehicleTypeId)
-
-    if (!isTempPlate && !rule.pattern.test(normalizedPlate)) {
-      setModalError(`Please enter a valid Vietnamese ${rule.label} license plate format (e.g., ${rule.example}) or a temporary plate (e.g., T51-123.45, TEMP-MATBIEN).`)
-      return
-    }
-
-    if (!registrationCardFile) {
-      setModalError("Vehicle registration card file is required.")
-      return
-    }
-
-    if (isTempPlate && !tempDocFile) {
-      setModalError("An attachment of your temporary registration document is required.")
-      return
-    }
-
-    const formData = new FormData()
-    formData.append('licensePlate', normalizedPlate)
-    formData.append('vehicleTypeId', vehicleTypeId)
-    formData.append('model', model)
-    formData.append('color', color)
-    if (tempDocFile) {
-      formData.append('tempDocFile', tempDocFile)
-    }
-    if (registrationCardFile) formData.append('registrationCardFile', registrationCardFile)
-
-    setSubmittingVehicle(true)
-    try {
-      const res = await fetch(apiUrl(ENDPOINTS.customer.vehicles), {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token || ''}`,
-        },
-        body: formData,
-      })
-      if (res.status === 401) {
-        clearCustomerAuth()
-        return
-      }
-      let data;
-      const text = await res.text();
-      try {
-        data = JSON.parse(text);
-      } catch (e) {
-        throw new Error(`Server error (${res.status}). Please check your input format.`);
-      }
-
-      if (res.ok && data.success) {
-        if (data.approved === false) {
-          setToast({ type: 'warning', message: 'Vehicle registered! Waiting for admin review.' })
-          setTempPlateReviewPlate(normalizedPlate)
-          setShowTempPlateReviewModal(true)
-        } else {
-          setToast({ type: 'success', message: 'Vehicle registered successfully!' })
-        }
-        resetAddVehicleForm()
-        await fetchVehicles()
-      } else {
-        if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
-          setShowAddVehicleModal(false)
-          setToast({ type: 'warning', message: 'A verification request for this plate is already pending review.' })
-          setTempPlateReviewPlate(normalizedPlate)
-          setShowTempPlateReviewModal(true)
-          resetAddVehicleForm()
-        } else {
-          throw new Error(data.message || 'Failed to register vehicle.')
-        }
-      }
-    } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Error registering vehicle.')
-    } finally {
-      setSubmittingVehicle(false)
-    }
-  }
-
-  const handleDeleteVehicleClick = async (vehicleId: number) => {
-    const msg = "Are you sure you want to remove this vehicle? This will unlink it from your account."
-    if (!window.confirm(msg)) {
-      return
-    }
-    setDeletingVehicleId(vehicleId)
-    setToast(null)
-    try {
-      const res = await fetch(apiUrl(ENDPOINTS.customer.vehicleById(vehicleId)), {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token || ''}`,
-        },
-      })
-      if (res.status === 401) {
-        clearCustomerAuth()
-        return
-      }
-      let data;
-      const text = await res.text();
-      try {
-        data = JSON.parse(text);
-      } catch (e) {
-        throw new Error(`Server error (${res.status}). Failed to parse error details.`);
-      }
-
-      if (res.ok && data.success) {
-        setToast({ type: 'success', message: 'Vehicle removed successfully.' })
-        await fetchVehicles()
-      } else {
-        throw new Error(data.message || 'Failed to remove vehicle.')
-      }
-    } catch (err) {
-      setToast({
-        type: 'danger',
-        message: err instanceof Error ? err.message : 'Error removing vehicle.',
-      })
-    } finally {
-      setDeletingVehicleId(null)
-    }
-  }
-
-  const handleEditVehicleClick = (v: VehicleRecord) => {
-    setEditingVehicle(v)
-    setEditVehicleForm({
-      vehicleId: v.vehicleId,
-      licensePlate: v.licensePlate || '',
-      model: v.model || '',
-      color: v.color || '',
-    })
-    setModalError('')
-    setShowEditVehicleModal(true)
-  }
-
-  const handleEditVehicleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-
-    setSubmittingVehicle(true)
-    setModalError('')
-    try {
-      const res = await fetch(apiUrl(ENDPOINTS.customer.vehicleById(editVehicleForm.vehicleId)), {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token || ''}`,
-        },
-        body: JSON.stringify(editVehicleForm),
-      })
-      if (res.status === 401) {
-        clearCustomerAuth()
-        return
-      }
-      let data
-      const text = await res.text()
-      try {
-        data = JSON.parse(text)
-      } catch (err) {
-        throw new Error(`Server returned code ${res.status}.`)
-      }
-      if (res.ok && data.success) {
-        setVehiclesAlert({ type: 'success', message: 'Vehicle details updated successfully.' })
-        setShowEditVehicleModal(false)
-        if (data.approved === false) {
-          setTempPlateReviewPlate(editVehicleForm.licensePlate)
-          setShowTempPlateReviewModal(true)
-        }
-        await fetchVehicles()
-      } else {
-        if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
-          setShowEditVehicleModal(false)
-          setToast({ type: 'warning', message: 'A verification request for this plate is already pending review.' })
-          setTempPlateReviewPlate(editVehicleForm.licensePlate)
-          setShowTempPlateReviewModal(true)
-        } else {
-          throw new Error(data.message || 'Failed to update vehicle details.')
-        }
-      }
-    } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Error updating vehicle.')
-    } finally {
-      setSubmittingVehicle(false)
-    }
-  }
-
-  const fetchVehicles = async () => {
-    try {
-      const resVehicles = await fetch(apiUrl(ENDPOINTS.customer.vehicles), {
-        headers: {
-          'Authorization': `Bearer ${token || ''}`,
-        },
-      })
-      if (resVehicles.status === 401) {
-        clearCustomerAuth()
-        return
-      }
-      if (resVehicles.ok) {
-        const vData = await resVehicles.json()
-        if (vData.success && vData.vehicles) {
-          setVehicles(vData.vehicles)
-        }
-      }
-    } catch (err) {
-      console.error("Failed to fetch vehicles", err)
-    }
-  }
 
   /* ── Profile field validators ─────────────────────────────── */
 
@@ -661,7 +343,7 @@ export default function CustomerDashboardPage() {
     }
   }, [isAuthenticated, customer, navigate, location.pathname, location.search])
 
-  // Fetch customer vehicles, feedback history, and alerts
+  // Fetch customer feedback history
   useEffect(() => {
     if (!customer) return
     let isMounted = true
@@ -688,29 +370,6 @@ export default function CustomerDashboardPage() {
             if (isMounted) setFeedbacks(fData)
           }
         }
-
-        // Fetch user vehicles list
-        const resVehicles = await fetch(apiUrl(ENDPOINTS.customer.vehicles), { headers })
-        if (resVehicles.status === 401) {
-          clearCustomerAuth()
-          return
-        }
-        if (resVehicles.ok) {
-          const vData = await resVehicles.json()
-          if (vData.success && vData.vehicles) {
-            if (isMounted) setVehicles(vData.vehicles)
-          }
-        }
-
-        const resNotifications = await fetch(apiUrl(ENDPOINTS.customer.vehicleAlerts), { headers })
-        if (resNotifications.ok) {
-          const nData = await resNotifications.json()
-          if (nData.success && nData.notifications) {
-            if (isMounted) {
-              setDbNotifications(nData.notifications)
-            }
-          }
-        }
       } catch {
         // Silently preserve fallback arrays on network glitch
       } finally {
@@ -733,22 +392,21 @@ export default function CustomerDashboardPage() {
 
   useEffect(() => {
     if (!customer) return
-    const plates = collectAccountPlates(vehicles)
     let active = true
 
     async function loadBlacklistStatus() {
       try {
-        const status = await fetchAccountBlacklistStatus(customer!.email, plates)
+        const status = await fetchAccountBlacklistStatus(customer!.email)
         if (!active) return
         setBlacklistStatus(status)
       } catch {
-        if (active) setBlacklistStatus({ emailBlacklisted: false, blacklistedPlates: [] })
+        if (active) setBlacklistStatus({ emailBlacklisted: false })
       }
     }
 
     void loadBlacklistStatus()
     return () => { active = false }
-  }, [customer, vehicles])
+  }, [customer])
 
   if (!customer) return null
 
@@ -767,22 +425,6 @@ export default function CustomerDashboardPage() {
       },
     })
   }
-  blacklistStatus.blacklistedPlates.forEach(({ licensePlate, reason, supportPhone }) => {
-    notifications.push({
-      id: `blacklist-plate-${licensePlate.replace(/[^A-Z0-9]/g, '')}`,
-      type: 'danger',
-      title: 'License plate blacklisted',
-      message: `Your license plate ${licensePlate} is currently blacklisted. Please contact parking staff for assistance.`,
-      blacklistDetails: {
-        identifierLabel: 'License plate',
-        identifierValue: licensePlate,
-        reason,
-        supportPhone,
-      },
-    })
-  })
-
-  notifications.push(...dbNotifications)
 
   return (
     <div className={styles.dashboardContainer}>
@@ -811,16 +453,6 @@ export default function CustomerDashboardPage() {
           <div className={styles.statsRow}>
             <div className={styles.statCard}>
               <div className={styles.statInfo}>
-                <h3>Registered Vehicles</h3>
-                <p>{vehicles.length}</p>
-              </div>
-              <div className={`${styles.statIcon} ${styles.iconOrange}`}>
-                <i className="bi bi-car-front"></i>
-              </div>
-            </div>
-
-            <div className={styles.statCard}>
-              <div className={styles.statInfo}>
                 <h3>Feedback Submitted</h3>
                 <p>{feedbacks.length}</p>
               </div>
@@ -837,18 +469,6 @@ export default function CustomerDashboardPage() {
             Quick Actions
           </h2>
           <div className={styles.quickActionsGrid}>
-            <button
-              type="button"
-              className={styles.actionBtn}
-              onClick={() => setActiveTab('vehicles')}
-            >
-              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-car-front-fill"></i></div>
-              <div className={styles.actionText}>
-                <h4>Manage Vehicles</h4>
-                <p>Register or update your licensed vehicles.</p>
-              </div>
-            </button>
-
             <Link to="/customer/feedback" className={styles.actionBtn}>
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-chat-heart-fill"></i></div>
               <div className={styles.actionText}>
@@ -856,24 +476,24 @@ export default function CustomerDashboardPage() {
                 <p>Rate parking cleanliness, attendant service, and report issues.</p>
               </div>
             </Link>
+
+            <button
+              type="button"
+              className={styles.actionBtn}
+              onClick={() => setActiveTab('settings')}
+            >
+              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-gear-fill"></i></div>
+              <div className={styles.actionText}>
+                <h4>Profile Settings</h4>
+                <p>Update your personal details and password.</p>
+              </div>
+            </button>
           </div>
         </section>
 
         <section className="mb-4">
           <div className={styles.tabbedCard}>
             <div className={styles.tabNav} role="tablist" aria-label="Customer account sections">
-              <button
-                id="dashboard-tab-vehicles"
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'vehicles'}
-                aria-controls="dashboard-tab-panel"
-                className={`${styles.tabBtn} ${activeTab === 'vehicles' ? styles.tabActive : ''}`}
-                onClick={() => setActiveTab('vehicles')}
-              >
-                <i className="bi bi-car-front me-2"></i>
-                My Vehicles ({vehicles.length})
-              </button>
               <button
                 id="dashboard-tab-feedback"
                 type="button"
@@ -916,128 +536,6 @@ export default function CustomerDashboardPage() {
                   </div>
                 ) : (
                   <>
-                    {activeTab === 'vehicles' && (
-                      <div className="vehicles-section">
-                        <div className="d-flex justify-content-between align-items-center mb-3">
-                          <h3 className={styles.sectionTitleSm}>
-                            <i className="bi bi-car-front text-primary" /> My Registered Vehicles
-                          </h3>
-                          <button
-                            className="btn btn-primary"
-                            onClick={() => setShowAddVehicleModal(true)}
-                          >
-                            <i className="bi bi-plus-circle me-1" /> Add Vehicle
-                          </button>
-                        </div>
-
-                        {vehiclesAlert && (
-                          <div className={`alert alert-${vehiclesAlert.type} alert-dismissible fade show`} role="alert">
-                            {vehiclesAlert.message}
-                            <button type="button" className="btn-close" onClick={() => setVehiclesAlert(null)}></button>
-                          </div>
-                        )}
-
-                        {vehicles.length > 0 ? (
-                          <div className="table-responsive">
-                            <table className={styles.dataTable}>
-                              <thead>
-                                <tr>
-                                  <th>License Plate</th>
-                                  <th>Vehicle Type</th>
-                                  <th>Model</th>
-                                  <th>Color</th>
-                                  <th>Registration Card</th>
-                                  <th>Registered On</th>
-                                  <th className="text-end">Actions</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {sortedVehicles.map((v) => (
-                                  <tr key={v.vehicleId}>
-                                    <td className="fw-bold text-dark font-monospace">
-                                      {v.licensePlate}
-                                      {v.approved === false ? (
-                                        <span className="badge ms-2 rounded-pill px-2.5 py-1 bg-warning text-dark" style={{ fontSize: '11px' }}>
-                                          Under Review
-                                        </span>
-                                      ) : (() => {
-                                        const notif = dbNotifications.find(n => n.licensePlate === v.licensePlate);
-                                        if (!notif) return null;
-                                        if (notif.status === 'resolved' || notif.status === 'approved') return null;
-                                        const badgeClass = notif.status === 'rejected'
-                                          ? 'bg-danger text-white'
-                                          : 'bg-warning text-dark';
-                                        const label = notif.status === 'rejected'
-                                          ? 'Rejected'
-                                          : 'Pending Approval';
-                                        return (
-                                          <span className={`badge ms-2 rounded-pill px-2.5 py-1 ${badgeClass}`} style={{ fontSize: '11px', textTransform: 'capitalize' }}>
-                                            {label}
-                                          </span>
-                                        );
-                                      })()}
-                                    </td>
-                                    <td>{v.vehicleTypeName}</td>
-                                    <td>{v.model || '-'}</td>
-                                    <td>{v.color || '-'}</td>
-                                    <td>
-                                      {v.registrationCard ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => setPreviewFile({
-                                            fileName: v.registrationCard ? v.registrationCard.split('/').pop() || 'Registration Card' : 'Registration Card',
-                                            filePath: apiUrl(v.registrationCard || ''),
-                                            fileType: v.registrationCard?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'
-                                          })}
-                                          className="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5"
-                                          style={{ fontSize: '11px' }}
-                                        >
-                                          <i className={`bi ${v.registrationCard.toLowerCase().endsWith('.pdf') ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-image'} me-1`}></i>View Card
-                                        </button>
-                                      ) : (
-                                        <span className="text-muted small">—</span>
-                                      )}
-                                    </td>
-                                    <td className="small text-muted text-nowrap">
-                                      {v.createdAt ? new Date(v.createdAt).toLocaleDateString() : '—'}
-                                    </td>
-                                    <td className="text-end">
-                                      <button
-                                        className="btn btn-outline-primary btn-sm rounded-pill px-3 me-2"
-                                        onClick={() => handleEditVehicleClick(v)}
-                                        disabled={deletingVehicleId === v.vehicleId}
-                                      >
-                                        <i className="bi bi-pencil me-1"></i>Edit
-                                      </button>
-                                      <button
-                                        className="btn btn-outline-danger btn-sm rounded-pill px-3"
-                                        onClick={() => handleDeleteVehicleClick(v.vehicleId)}
-                                        disabled={deletingVehicleId === v.vehicleId}
-                                      >
-                                        <i className="bi bi-trash me-1"></i>
-                                        {deletingVehicleId === v.vehicleId ? 'Removing...' : 'Remove'}
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : (
-                          <div className={styles.emptyState}>
-                            <i className="bi bi-car-front"></i>
-                            <p>No vehicles registered to your account yet.</p>
-                            <button
-                              className="btn btn-primary mt-2"
-                              onClick={() => setShowAddVehicleModal(true)}
-                            >
-                              Register a Vehicle
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
                     {activeTab === 'feedback' && (
                       <>
                         {feedbacks.length > 0 ? (
@@ -1326,298 +824,12 @@ export default function CustomerDashboardPage() {
         </section>
       </main>
 
-      {/* Add Vehicle Modal */}
-      {showAddVehicleModal && (
-        <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          role="dialog"
-          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content text-dark">
-              <div className="modal-header">
-                <h5 className="modal-title fw-bold">
-                  <i className="bi bi-car-front me-2" />
-                  Register New Vehicle
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setShowAddVehicleModal(false)} aria-label="Close" />
-              </div>
-              <form onSubmit={handleAddVehicleSubmit}>
-                <div className="modal-body">
-                  {modalError && (
-                    <div className="alert alert-danger p-2 mb-3 small">
-                      {modalError}
-                    </div>
-                  )}
-                  <div className="mb-3">
-                    <label className="form-label">Vehicle Type <span className="text-danger">*</span></label>
-                    <select
-                      className="form-select"
-                      value={addVehicleForm.vehicleTypeId}
-                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, vehicleTypeId: e.target.value })}
-                      required
-                    >
-                      <option value="">Select a type...</option>
-                      {vehicleTypes?.map(vt => (
-                        <option key={vt.typeId} value={vt.typeId}>
-                          {vt.typeName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label">License Plate <span className="text-danger">*</span></label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder={
-                        addVehicleForm.vehicleTypeId === '1'
-                          ? "e.g. 59-C1 12345"
-                          : addVehicleForm.vehicleTypeId === '2'
-                            ? "e.g. 29A-123.45"
-                            : addVehicleForm.vehicleTypeId === '3'
-                              ? "e.g. 29A-123.45"
-                              : "e.g. 29A-123.45"
-                      }
-                      value={addVehicleForm.licensePlate}
-                      onChange={(e) => {
-                        const formatted = formatLicensePlateInput(e.target.value, addVehicleForm.vehicleTypeId);
-                        setAddVehicleForm({ ...addVehicleForm, licensePlate: formatted });
-                      }}
-                      required
-                    />
-                    <div className="form-text text-muted small mt-1">
-                      Must match a valid Vietnamese license plate format:
-                      <ul className="ps-3 mb-0 mt-1">
-                        <li><strong>Motorbike:</strong> e.g., 59-C1 123.45 or 59-AA 123.45</li>
-                        <li><strong>Sedan:</strong> e.g., 29A-123.45 or 30H-12345</li>
-                        <li><strong>SUV:</strong> e.g., 29A-123.45 or 30H-12345</li>
-                        <li><strong>Temporary:</strong> e.g., T51-123.45, TEMP-MATBIEN</li>
-                      </ul>
-                    </div>
-                  </div>
-                  <div className="row mb-3">
-                    <div className="col-6">
-                      <label className="form-label">Model (Optional)</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. Honda Vision"
-                        value={addVehicleForm.model}
-                        onChange={(e) => setAddVehicleForm({ ...addVehicleForm, model: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-6">
-                      <label className="form-label">Color (Optional)</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. Black"
-                        value={addVehicleForm.color}
-                        onChange={(e) => setAddVehicleForm({ ...addVehicleForm, color: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">Vehicle Registration Certificate <span className="text-danger">*</span></label>
-                    <input
-                      type="file"
-                      accept="image/*,application/pdf"
-                      className="form-control"
-                      onChange={(e) => {
-                        if (e.target.files && e.target.files.length > 0) {
-                          setRegistrationCardFile(e.target.files[0])
-                        } else {
-                          setRegistrationCardFile(null)
-                        }
-                      }}
-                      required
-                    />
-                    <div className="form-text text-muted small mt-1">
-                      Upload an image or PDF of your vehicle's registration card.
-                    </div>
-                  </div>
-                  {isTemporaryPlate(addVehicleForm.licensePlate) && (
-                    <div className="alert alert-warning p-3 small mb-0">
-                      <strong>Temporary Plate Detected!</strong>
-                      <div className="mb-0 mt-2">
-                        <label className="form-label mb-1">
-                          Attachment (Image/PDF) <span className="text-danger">*</span>
-                        </label>
-                        <input
-                          type="file"
-                          accept="image/*,application/pdf"
-                          className="form-control form-control-sm"
-                          onChange={(e) => {
-                            if (e.target.files && e.target.files.length > 0) {
-                              setTempDocFile(e.target.files[0])
-                            } else {
-                              setTempDocFile(null)
-                            }
-                          }}
-                          required
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="modal-footer">
-                  <button type="button" className="btn btn-light" onClick={() => setShowAddVehicleModal(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={submittingVehicle || vehicleTypesLoading}>
-                    {submittingVehicle ? (
-                      <><span className="spinner-border spinner-border-sm me-2" />Registering...</>
-                    ) : (
-                      'Register Vehicle'
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Vehicle Modal */}
-      {showEditVehicleModal && editingVehicle && (
-        <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          role="dialog"
-          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content text-dark">
-              <div className="modal-header">
-                <h5 className="modal-title fw-bold">
-                  <i className="bi bi-pencil-square me-2" />
-                  Edit Vehicle Details
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setShowEditVehicleModal(false)} aria-label="Close" />
-              </div>
-              <form onSubmit={handleEditVehicleSubmit}>
-                <div className="modal-body text-start">
-                  {modalError && (
-                    <div className="alert alert-danger p-2 mb-3 small">
-                      {modalError}
-                    </div>
-                  )}
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold text-muted">Vehicle Type</label>
-                    <input
-                      type="text"
-                      className="form-control bg-light"
-                      value={editingVehicle.vehicleTypeName}
-                      disabled
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">License Plate</label>
-                    <input
-                      type="text"
-                      className="form-control font-monospace text-uppercase"
-                      placeholder="e.g. 59A-123.45"
-                      value={editVehicleForm.licensePlate}
-                      onChange={(e) => {
-                        const formatted = formatLicensePlateInput(
-                          e.target.value,
-                          String(editingVehicle.vehicleTypeId),
-                        );
-                        setEditVehicleForm({ ...editVehicleForm, licensePlate: formatted });
-                      }}
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">Model</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. Honda Vision"
-                      value={editVehicleForm.model}
-                      onChange={(e) => setEditVehicleForm({ ...editVehicleForm, model: e.target.value })}
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">Color</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. Black"
-                      value={editVehicleForm.color}
-                      onChange={(e) => setEditVehicleForm({ ...editVehicleForm, color: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button type="button" className="btn btn-light" onClick={() => setShowEditVehicleModal(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={submittingVehicle}>
-                    {submittingVehicle ? 'Saving...' : 'Save Changes'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Temporary Plate Review Modal */}
-      {showTempPlateReviewModal && (
-        <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          role="dialog"
-          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1056 }}
-          onClick={() => setShowTempPlateReviewModal(false)}
-        >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-content text-dark border-0 shadow-lg">
-              <div className="modal-header border-0 bg-warning bg-opacity-10 text-warning-emphasis">
-                <h5 className="modal-title fw-bold d-flex align-items-center">
-                  <i className="bi bi-exclamation-triangle-fill me-2 text-warning fs-4" />
-                  Vehicle Registration Under Review
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setShowTempPlateReviewModal(false)} aria-label="Close" />
-              </div>
-              <div className="modal-body p-4 text-start">
-                <p className="mb-3 fw-semibold">
-                  License Plate: <span className="font-monospace text-primary fw-bold text-uppercase">{tempPlateReviewPlate}</span>
-                </p>
-                <p className="text-muted mb-0">
-                  Your temporary plate vehicle registration is currently <strong>Under Review</strong> by system administration.
-                </p>
-                <p className="text-muted mt-2 mb-0">
-                  Please wait for a system administrator to verify and approve your temporary registration document.
-                </p>
-              </div>
-              <div className="modal-footer border-0">
-                <button type="button" className="btn btn-warning text-white px-4 rounded-pill" onClick={() => setShowTempPlateReviewModal(false)}>
-                  I Understand
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Floating Toast Notification */}
       {toast && (
         <div className={`sp-toast sp-toast-${toast.type} show`} role="alert">
           <i className={`bi bi-${toast.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
           {toast.message}
         </div>
-      )}
-
-      {previewFile && (
-        <AttachmentLightbox
-          fileName={previewFile.fileName}
-          filePath={previewFile.filePath}
-          fileType={previewFile.fileType}
-          onClose={() => setPreviewFile(null)}
-        />
       )}
     </div>
   )

@@ -7,7 +7,6 @@ import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.Basic;
-import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
@@ -73,9 +72,6 @@ public class Customer implements Serializable {
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createdAt = new Date();
-
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "customerId")
-    private List<Vehicle> vehicleList;
 
     @OneToMany(mappedBy = "customer")
     private List<SupportCase> supportCaseList;

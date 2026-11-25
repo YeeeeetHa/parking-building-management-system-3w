@@ -29,10 +29,6 @@ public class BlacklistAccountGateIntegrationTest {
                         "SELECT c.customer_id, c.email FROM customer c WHERE "
                         + "EXISTS (SELECT 1 FROM blacklist_entry b WHERE UPPER(BTRIM(b.status)) = 'ACTIVE' AND ("
                         + "  b.customer_id = c.customer_id OR LOWER(NULLIF(BTRIM(b.subject_email), '')) = LOWER(NULLIF(BTRIM(c.email), '')))) "
-                        + "OR EXISTS (SELECT 1 FROM vehicle v JOIN blacklist_entry b ON UPPER(BTRIM(b.status)) = 'ACTIVE' "
-                        + "  AND (b.vehicle_id = v.vehicle_id OR UPPER(REPLACE(REPLACE(REPLACE(BTRIM(COALESCE(b.subject_plate,'')), '-', ''), ' ', ''), '.', '')) = "
-                        + "       UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', ''))) "
-                        + "  WHERE v.customer_id = c.customer_id) "
                         + "LIMIT 1")
                         .getResultList();
                 if (!rows.isEmpty()) {

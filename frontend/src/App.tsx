@@ -21,10 +21,8 @@ import AdminCustomerFeedbackPage from './pages/admin/CustomerFeedbackPage'
 import AdminSystemConfigPage from './pages/admin/SystemConfigPage'
 import AdminProfilePage from './pages/admin/ProfilePage'
 import AdminAccountPasswordResetPage from './pages/admin/AccountPasswordResetPage'
-import AdminFacilityManagementPage from './pages/admin/AdminFacilityManagementPage'
 import AdminCustomerManagementPage from './pages/admin/CustomerManagementPage'
 import AdminAuditLogPage from './pages/admin/AuditLogPage'
-import AdminVehiclesPage from './pages/admin/AdminVehiclesPage'
 
 // Customer Pages
 import CustomerFeedbackPage from './pages/customer/FeedbackPage'
@@ -185,30 +183,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['manager']}>
                 <AdminDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/vehicles"
-            element={
-              <ProtectedRoute allowedRoles={['manager']}>
-                <AdminVehiclesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/facility"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <AdminFacilityManagementPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/hierarchy"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <AdminFacilityManagementPage />
               </ProtectedRoute>
             }
           />

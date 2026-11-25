@@ -16,20 +16,15 @@ public class AnalyticsReadModelIntegrationTest {
             AnalyticsJpaController analytics =
                     new AnalyticsJpaController(JpaFactory.getEntityManagerFactory());
             AnalyticsFilter filter = new AnalyticsFilter(
-                    LocalDate.now().minusDays(29), LocalDate.now(), null);
+                    LocalDate.now().minusDays(29), LocalDate.now());
 
-            AnalyticsJpaController.FilterOptions options = analytics.getFilterOptions();
             AnalyticsJpaController.DashboardData dashboard = analytics.getDashboard(filter);
             AnalyticsJpaController.ReportData report = analytics.getReport(filter);
 
-            require(dashboard.systemTotals.vehicleTypes >= options.vehicleTypes.size(),
-                    "system vehicle type total");
             require(dashboard.systemTotals.customerAccounts >= dashboard.customers,
                     "total customer accounts include period registrations");
             require(dashboard.systemTotals.staffAccounts >= 0,
                     "staff accounts include staff, managers and admins");
-            require(dashboard.operationalSignals.visitedVehicles >= 0,
-                    "visited vehicle count");
             require(dashboard.operationalSignals.blacklistedAccounts >= 0,
                     "blacklisted account count");
             require(dashboard.operationalSignals.feedbacks >= 0,
@@ -50,15 +45,8 @@ public class AnalyticsReadModelIntegrationTest {
                     && "2026-07".equals(customComparison.selectedComparison.get(1).label),
                     "custom month comparison preserves selected periods");
 
-            Integer vehicleTypeId = options.vehicleTypes.isEmpty() ? null
-                    : Integer.valueOf(options.vehicleTypes.get(0).id);
-            AnalyticsFilter scopedFilter = new AnalyticsFilter(
-                    filter.getStartDate(), filter.getEndDate(), vehicleTypeId);
-            analytics.getDashboard(scopedFilter);
-            analytics.getReport(scopedFilter);
-
             System.out.println("AnalyticsReadModelIntegrationTest: PASS"
-                    + " (vehicleTypes=" + options.vehicleTypes.size()
+                    + " (customers=" + dashboard.customers
                     + ", sessions=" + report.totalSessions + ")");
         } finally {
             JpaFactory.closeAll();

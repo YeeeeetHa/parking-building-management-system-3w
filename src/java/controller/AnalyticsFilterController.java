@@ -11,7 +11,7 @@ import utils.JpaFactory;
 import utils.JsonResponse;
 import utils.SessionManager;
 
-/** Returns valid vehicle-type filter options. */
+/** Returns analytics filter options. */
 @WebServlet(name = "AnalyticsFilterController", urlPatterns = {
     "/api/v1/reports/filters"
 })

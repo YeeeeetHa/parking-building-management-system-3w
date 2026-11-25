@@ -28,8 +28,6 @@
     <class>dto.Staff</class>
     <class>dto.SystemConfig</class>
     <class>dto.SystemNotification</class>
-    <class>dto.Vehicle</class>
-    <class>dto.Vehicletype</class>
     <exclude-unlisted-classes>false</exclude-unlisted-classes>
     <properties>
       <property name="javax.persistence.jdbc.url" value="jdbc:sqlserver://localhost:1433;databaseName=MainParkingDB;encrypt=false;trustServerCertificate=true;"/>

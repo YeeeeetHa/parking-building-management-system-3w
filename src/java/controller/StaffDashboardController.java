@@ -14,8 +14,8 @@ import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
- * Filterable operational dashboard backed by real session, customer,
- * and vehicle data.
+ * Filterable operational dashboard backed by real customer,
+ * feedback, and blacklist data.
  */
 @WebServlet(name = "StaffDashboardController", urlPatterns = { "/api/v1/dashboard/staff" })
 public class StaffDashboardController extends BaseHttpServlet {

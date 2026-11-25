@@ -1,9 +1,9 @@
 -- =====================================================================
--- MainParkingDB Seed Data (11-Table Normalized Schema - PostgreSQL)
+-- MainParkingDB Seed Data (9-Table Normalized Schema - PostgreSQL)
 -- =====================================================================
 
 -- =====================================================================
--- 0. CLEAN DAG RESET (Truncate all 11 tables & restart identity sequences)
+-- 0. CLEAN DAG RESET (Truncate all 9 tables & restart identity sequences)
 -- =====================================================================
 TRUNCATE TABLE
     system_notification,
@@ -14,9 +14,7 @@ TRUNCATE TABLE
     support_case,
     operational_exception,
     staff,
-    vehicle,
-    customer,
-    vehicle_type
+    customer
 RESTART IDENTITY CASCADE;
 
 -- =====================================================================
@@ -55,15 +53,7 @@ INSERT INTO system_config (config_key, config_value) VALUES
     ('PUBLIC_SITE_BASE_URL', 'http://localhost:5173');
 -- =====================================================================
 
--- 4. Vehicle Types (3 types)
--- =====================================================================
-INSERT INTO vehicle_type (vehicle_type_id, type_name, description, is_active, created_at) VALUES
-    (1, 'Motorbike', 'Standard two-wheel motorbike/scooter', TRUE, '2026-07-01 07:00:00'),
-    (2, 'Sedan',     'Standard 4-seat or 5-seat sedan car', TRUE, '2026-07-01 07:00:00'),
-    (3, 'SUV',       'SUV or large vehicle', TRUE, LOCALTIMESTAMP(0));
--- =====================================================================
-
--- 9. Registered Customers (230 accounts) & Explicit Vehicles (12 rows)
+-- 3. Registered Customers (230 accounts)
 -- =====================================================================
 INSERT INTO customer (customer_id, account_type, name, email, password_hash, identity_card, address, status, failed_attempts) VALUES
     (1, 'REGISTERED', 'Nguyen Minh Anh', 'baondq47@gmail.com', '987654', '079090000001', 'Ho Chi Minh City', 'ACTIVE', 0),
@@ -296,23 +286,9 @@ INSERT INTO customer (customer_id, account_type, name, email, password_hash, ide
     (228, 'REGISTERED', 'Ha Thanh Cuong', 'cust228@gmail.com', '987654', '079090000228', 'Nha Trang', 'ACTIVE', 0),
     (229, 'REGISTERED', 'Trieu Thanh Dung', 'cust229@gmail.com', '987654', '079090000229', 'Hue', 'ACTIVE', 0),
     (230, 'REGISTERED', 'Dang Thanh Em', 'cust230@gmail.com', '987654', '079090000230', 'Da Lat', 'ACTIVE', 0);
-INSERT INTO vehicle (vehicle_id, customer_id, vehicle_type_id, license_plate) VALUES
-    ( 1,  2, 2, '30G-456.78'),
-    ( 2,  9, 1, '47T-234.56'),
-    ( 3, 10, 2, '88A-567.89'),
-    ( 4, 11, 1, '15A-719.93'),
-    ( 5, 12, 1, '70A-909.60'),
-    ( 6, 13, 3, '47C-230.76'),
-    ( 7, 14, 3, '94A-365.63'),
-    ( 8, 15, 2, '23C-558.86'),
-    ( 9, 16, 2, '69C-401.54'),
-    (10, 17, 1, '23C-773.33'),
-    (11, 18, 1, '12C-493.49'),
-    (12, 19, 1, '69A-229.16');
 -- =====================================================================
 
 SELECT setval(pg_get_serial_sequence('customer', 'customer_id'), COALESCE((SELECT MAX(customer_id) FROM customer), 1));
-SELECT setval(pg_get_serial_sequence('vehicle', 'vehicle_id'),   COALESCE((SELECT MAX(vehicle_id)  FROM vehicle),  1));
 
 -- 14. Support Cases (74 Feedback items) & Case Attachments (15 files)
 -- =====================================================================

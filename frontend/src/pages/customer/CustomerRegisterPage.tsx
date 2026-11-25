@@ -186,7 +186,7 @@ export default function CustomerRegisterPage() {
         <div className={styles.headerWrap}>
           <div className={styles.logoBadge}>+</div>
           <h1 className={styles.title}>Create Account</h1>
-          <p className={styles.subtitle}>Register to manage your vehicles and portal account</p>
+          <p className={styles.subtitle}>Register to manage your portal account</p>
         </div>
 
         {errorMsg && (

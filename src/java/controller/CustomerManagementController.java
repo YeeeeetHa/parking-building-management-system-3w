@@ -1,7 +1,6 @@
 package controller;
 
 import dao.StaffJpaController;
-import dao.VehicleJpaController;
 import com.google.gson.JsonObject;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
@@ -178,7 +177,7 @@ public class CustomerManagementController extends BaseHttpServlet {
     }
 
     /**
-     * Retrieves fine-grained profile and vehicle details for a targeted customer ID.
+     * Retrieves fine-grained profile details for a targeted customer ID.
      */
     private void handleViewCustomerDetail(HttpServletResponse response, String idParam) throws Exception {
         Integer customerId = parsePositiveInt(idParam);
@@ -194,17 +193,11 @@ public class CustomerManagementController extends BaseHttpServlet {
             return;
         }
 
-        List<Object> vehicles = JsonResponse.mapList(c.getVehicleList(), v -> JsonResponse.obj(
-                "vehicleId", v.getVehicleId(),
-                "licensePlate", JsonResponse.str(v.getLicensePlate()),
-                "model", JsonResponse.str(v.getModel())));
-
         Map<String, Object> customer = JsonResponse.obj(
                 "customerId", c.getCustomerId(), "name", JsonResponse.str(c.getName()),
                 "email", JsonResponse.str(c.getEmail()), "identityCard", JsonResponse.str(c.getIdentityCard()),
                 "address", JsonResponse.str(c.getAddress()), "status", JsonResponse.str(c.getStatus()),
-                "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"),
-                "vehicles", vehicles);
+                "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"));
 
         JsonResponse.ok(response, "customer", customer);
     }
@@ -252,7 +245,7 @@ public class CustomerManagementController extends BaseHttpServlet {
     }
 
     /**
-     * Enrolls the customer's email address and any associated primary vehicle plates into the facility security blacklist.
+     * Enrolls the customer's email address into the facility security blacklist.
      */
     private void handleBlacklistCustomer(String token, HttpServletRequest request,
             HttpServletResponse response, String body, String pathCustomerId) throws Exception {
@@ -276,13 +269,7 @@ public class CustomerManagementController extends BaseHttpServlet {
         int staffId = staffIdStr != null ? Integer.parseInt(staffIdStr) : 1;
         String blacklistReason = (reason != null && !reason.trim().isEmpty()) ? reason.trim() : "Administrative enforcement via Customer Management Console.";
 
-        // Blacklist email address and primary vehicle plate if available
-        String targetPlate = null;
-        if (cust.getVehicleList() != null && !cust.getVehicleList().isEmpty()) {
-            targetPlate = cust.getVehicleList().get(0).getLicensePlate();
-        }
-
-        blacklistDao.create(cust.getName(), cust.getEmail(), targetPlate, blacklistReason, staffId);
+        blacklistDao.create(cust.getName(), cust.getEmail(), null, blacklistReason, staffId);
         cust.setStatus("SUSPENDED");
         customerDao.edit(cust);
 

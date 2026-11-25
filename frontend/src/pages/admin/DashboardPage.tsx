@@ -8,7 +8,6 @@ import { AnalyticsCard } from './AnalyticsCharts'
 import {
   analyticsQuery,
   defaultAnalyticsFilters,
-  type AnalyticsFilterOptions,
   type AnalyticsFilters,
 } from './analytics'
 import './adminPages.css'
@@ -17,9 +16,7 @@ type DashboardData = {
   startDate: string
   endDate: string
   customers: number
-  vehicles: number
   systemTotals: {
-    vehicleTypes: number
     customerAccounts: number
     staffAccounts: number
   }
@@ -27,7 +24,6 @@ type DashboardData = {
     blacklistedAccounts: number
     feedbacks: number
   }
-  registeredVehicleTypes?: Array<{ label: string; count: number }>
 }
 
 export default function DashboardPage() {
@@ -35,7 +31,6 @@ export default function DashboardPage() {
     const defaults = defaultAnalyticsFilters()
     return { ...defaults, startDate: defaults.endDate }
   })
-  const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -59,14 +54,6 @@ export default function DashboardPage() {
   }, [filters])
 
   useEffect(() => {
-    requestJson<AnalyticsFilterOptions>(ENDPOINTS.reports.filters)
-      .then(setOptions)
-      .catch((requestError) => {
-        setError(requestError instanceof Error ? requestError.message : 'Analytics filters failed to load.')
-      })
-  }, [])
-
-  useEffect(() => {
     void loadDashboard()
   }, []) // oxlint-disable-line react-hooks/exhaustive-deps
 
@@ -82,7 +69,7 @@ export default function DashboardPage() {
       <header className="sp-page-header">
         <div>
           <h1>System Overview</h1>
-          <p>Operational metrics across registered vehicles, customer accounts, and support signals.</p>
+          <p>Operational metrics across customer accounts and support signals.</p>
         </div>
       </header>
 
@@ -97,7 +84,6 @@ export default function DashboardPage() {
           <span><i className="bi bi-globe2" /> System-wide</span>
         </div>
         <div className="sp-system-total-grid" aria-label="System totals">
-          <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" to="/admin/facility" />
           <SystemTotal icon="bi-person-badge-fill" label="Customer accounts" value={data?.systemTotals.customerAccounts} tone="teal" to="/admin/customers" />
           <SystemTotal icon="bi-people-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="violet" />
         </div>
@@ -107,7 +93,6 @@ export default function DashboardPage() {
         <AnalyticsFilterBar
           filters={filters}
           loading={loading}
-          options={options}
           onChange={setFilters}
           onReset={resetFilters}
           onSubmit={(selectedFilters) => void loadDashboard(selectedFilters)}
@@ -117,27 +102,6 @@ export default function DashboardPage() {
 
         {data && (
           <div className="sp-dashboard-filtered-content">
-          <section className="sp-visual-stat-grid sp-dashboard-stat-grid">
-            <Link className="sp-dashboard-card-link" to="/admin/vehicles">
-              <article className="sp-visual-stat sp-tone-violet sp-vehicle-overview-stat">
-                <div className="sp-visual-stat-icon"><i className="bi bi-car-front-fill" /></div>
-                <div className="sp-visual-stat-copy">
-                  <span>New vehicles registered</span>
-                  <strong>{data.vehicles}</strong>
-                  <small>Vehicles added in this period</small>
-                  <div className="sp-vehicle-type-breakdown" aria-label="New vehicles by type">
-                    {data.registeredVehicleTypes?.length ? data.registeredVehicleTypes.map((item) => (
-                      <div key={item.label} title={`${item.label}: ${item.count}`}>
-                        <span>{item.label}</span>
-                        <strong>{item.count}</strong>
-                      </div>
-                    )) : <small>No new vehicles by type</small>}
-                  </div>
-                </div>
-              </article>
-            </Link>
-          </section>
-
           <section className="sp-dashboard-overview sp-dashboard-overview-compact">
             <AnalyticsCard
               className="sp-operational-counts-card"

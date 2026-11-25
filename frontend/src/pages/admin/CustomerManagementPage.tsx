@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../hooks/useAuth'
-import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
+import { formatDate, requestJson, titleCase } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
-import { AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from './adminShared'
+import { AdminPagination, Alert, Modal, ModalHeader, ThSort, useTableSort } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -20,7 +19,6 @@ type CustomerSummary = {
 type CustomerDetail = CustomerSummary & {
   identityCard: string
   address: string
-  vehicles?: { vehicleId: number; licensePlate: string; model?: string }[]
 }
 
 type AlertState = {
@@ -29,7 +27,6 @@ type AlertState = {
 }
 
 const CUSTOMERS_API = ENDPOINTS.customers.root
-const EXCEPTIONS_API = ENDPOINTS.refundExceptions.root
 const CUSTOMER_PAGE_SIZE_OPTIONS = [10, 25, 50]
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -63,7 +60,6 @@ export default function CustomerManagementPage() {
   const canManage = normalizedRole === 'manager' || normalizedRole === 'admin'
   const [customers, setCustomers] = useState<CustomerSummary[]>([])
   const [search, setSearch] = useState('')
-  const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [startDateFilter, setStartDateFilter] = useState('')
@@ -80,78 +76,12 @@ export default function CustomerManagementPage() {
   const [detailModalOpen, setDetailModalOpen] = useState(false)
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  // Subtab state with persistence
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tabFromUrl = searchParams.get('tab') as 'accounts' | 'approvals' | null
-  const VALID_CUSTOMER_TABS: Array<'accounts' | 'approvals'> = ['accounts', 'approvals']
-
-  const [activeSubTab, setActiveSubTabState] = useState<'accounts' | 'approvals'>(() => {
-    if (tabFromUrl && VALID_CUSTOMER_TABS.includes(tabFromUrl)) {
-      return tabFromUrl
-    }
-    try {
-      const saved = localStorage.getItem('admin_customers_subtab') as 'accounts' | 'approvals' | null
-      if (saved && VALID_CUSTOMER_TABS.includes(saved)) {
-        return saved
-      }
-    } catch {}
-    return 'accounts'
-  })
-
-  const setActiveSubTab = (tab: 'accounts' | 'approvals') => {
-    setActiveSubTabState(tab)
-    try {
-      localStorage.setItem('admin_customers_subtab', tab)
-    } catch {}
-    setSearchParams(prev => {
-      const next = new URLSearchParams(prev)
-      next.set('tab', tab)
-      return next
-    }, { replace: true })
-  }
-
-  useEffect(() => {
-    if (tabFromUrl && VALID_CUSTOMER_TABS.includes(tabFromUrl) && tabFromUrl !== activeSubTab) {
-      setActiveSubTabState(tabFromUrl)
-      try {
-        localStorage.setItem('admin_customers_subtab', tabFromUrl)
-      } catch {}
-    }
-  }, [tabFromUrl])
-  const [plateApprovals, setPlateApprovals] = useState<any[]>([])
-  const [approvalsLoading, setApprovalsLoading] = useState(false)
-  const [approvalsStatusFilter, setApprovalsStatusFilter] = useState<'all' | 'pending' | 'resolved' | 'rejected'>('all')
 
   const { sortedItems: sortedCustomers, sortKey: custSortKey, sortDir: custSortDir, handleSort: handleCustSort, resetSort: resetCustSort } = useTableSort(
     customers,
     'createdAt',
     'desc'
   )
-
-  const filteredPlateApprovals = useMemo(() => {
-    return plateApprovals.filter((item) => {
-      const status = item.status?.trim().toLowerCase()
-      if (approvalsStatusFilter === 'pending') {
-        return status === 'pending_review'
-      }
-      if (approvalsStatusFilter === 'resolved') {
-        return status === 'resolved' || status === 'approved'
-      }
-      if (approvalsStatusFilter === 'rejected') {
-        return status === 'rejected'
-      }
-      return true
-    })
-  }, [plateApprovals, approvalsStatusFilter])
-
-  const { sortedItems: sortedPlateApprovals, sortKey: approvalsSortKey, sortDir: approvalsSortDir, handleSort: handleApprovalsSort, setSortKey: setApprovalsSortKey, setSortDir: setApprovalsSortDir } = useTableSort(
-    filteredPlateApprovals,
-    'created_at',
-    'desc'
-  )
-  const [rejectionModalOpen, setRejectionModalOpen] = useState(false)
-  const [targetApprovalId, setTargetApprovalId] = useState<number | null>(null)
-  const [rejectionReason, setRejectionReason] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
 
   // Blacklist modal state
@@ -221,93 +151,6 @@ export default function CustomerManagementPage() {
     void loadCustomers(false, controller.signal)
     return () => controller.abort()
   }, [loadCustomers])
-
-  const loadPlateApprovals = useCallback(async (silent = false) => {
-    if (!silent) setApprovalsLoading(true)
-    try {
-      const res = await requestJson<{ success: boolean; items: any[]; message?: string }>(
-        `${EXCEPTIONS_API}`
-      )
-      if (res.success && Array.isArray(res.items)) {
-        const filtered = res.items.filter(
-          (item) => item.exception_type === 'PLATE_APPROVAL'
-        )
-        setPlateApprovals(filtered)
-      } else {
-        throw new Error(res.message || 'Unable to fetch plate approval records.')
-      }
-    } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Error loading plate approvals.', 'danger')
-    } finally {
-      setApprovalsLoading(false)
-    }
-  }, [showAlert])
-
-  useEffect(() => {
-    if (activeSubTab === 'approvals') {
-      void loadPlateApprovals()
-      const interval = setInterval(() => {
-        void loadPlateApprovals(true)
-      }, 5000)
-      return () => clearInterval(interval)
-    }
-  }, [activeSubTab, loadPlateApprovals])
-
-  const handleApprovePlate = async (exceptionId: number, _type?: string) => {
-    setActionLoading(true)
-    const note = 'Approved special temporary plate.'
-    try {
-      const res = await requestJson<{ success: boolean; message?: string }>(
-        ENDPOINTS.refundExceptions.resolve(exceptionId),
-        {
-          method: 'POST',
-          body: JSON.stringify({ note }),
-        }
-      )
-      if (res.success) {
-        showAlert('Special temporary plate approved successfully.', 'success')
-        void loadPlateApprovals(true)
-      } else {
-        throw new Error(res.message || 'Failed to resolve request.')
-      }
-    } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Error resolving request.', 'danger')
-    } finally {
-      setActionLoading(false)
-    }
-  }
-
-  const handleOpenRejectModal = (exceptionId: number) => {
-    setTargetApprovalId(exceptionId)
-    setRejectionReason('')
-    setRejectionModalOpen(true)
-  }
-
-  const handleRejectPlateSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!targetApprovalId || !rejectionReason.trim()) return
-    setActionLoading(true)
-    try {
-      const res = await requestJson<{ success: boolean; message?: string }>(
-        ENDPOINTS.refundExceptions.reject(targetApprovalId),
-        {
-          method: 'POST',
-          body: JSON.stringify({ note: rejectionReason.trim() }),
-        }
-      )
-      if (res.success) {
-        showAlert('Special temporary plate rejected.', 'success')
-        setRejectionModalOpen(false)
-        void loadPlateApprovals(true)
-      } else {
-        throw new Error(res.message || 'Failed to reject plate.')
-      }
-    } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Error rejecting plate.', 'danger')
-    } finally {
-      setActionLoading(false)
-    }
-  }
 
   const openDetailModal = async (customerId: number) => {
     setDetailLoading(true)
@@ -462,34 +305,10 @@ export default function CustomerManagementPage() {
           <div>
             <h1 className="h3 fw-bold mb-1">Customer Accounts Management</h1>
             <p className="text-secondary small mb-0">
-              Audit registered customer profiles, inspect registered vehicles, and manage security authorizations.
+              Audit registered customer profiles and manage security authorizations.
             </p>
           </div>
           {blacklistAction}
-        </div>
-      </div>
-
-      {/* Sub tabs for Customer Accounts and Special Plate Approvals */}
-      <div className="mb-4">
-        <div className="sp-subtabs" role="tablist" aria-label="Customer management subtabs">
-          <button
-            type="button"
-            className={`sp-subtab-btn ${activeSubTab === 'accounts' ? 'active' : ''}`}
-            onClick={() => setActiveSubTab('accounts')}
-            role="tab"
-            aria-selected={activeSubTab === 'accounts'}
-          >
-            <i className="bi bi-people-fill"></i>Customer Accounts
-          </button>
-          <button
-            type="button"
-            className={`sp-subtab-btn ${activeSubTab === 'approvals' ? 'active' : ''}`}
-            onClick={() => setActiveSubTab('approvals')}
-            role="tab"
-            aria-selected={activeSubTab === 'approvals'}
-          >
-            <i className="bi bi-shield-check"></i>Special Plate Approvals
-          </button>
         </div>
       </div>
 
@@ -499,8 +318,7 @@ export default function CustomerManagementPage() {
         </div>
       )}
 
-      {activeSubTab === 'accounts' ? (
-        <div className="card shadow-sm border-0 rounded-3 mb-4">
+      <div className="card shadow-sm border-0 rounded-3 mb-4">
           <div className="card-header bg-transparent border-bottom p-3">
             <div className="row g-3 align-items-center">
               <div className="col-12 col-md-6 col-lg-5">
@@ -712,195 +530,6 @@ export default function CustomerManagementPage() {
             />
           </div>
         </div>
-      ) : (
-        <div className="card shadow-sm border-0 rounded-3 mb-4">
-          <div className="card-header bg-transparent border-bottom p-3">
-            <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
-              <h5 className="mb-0 fw-bold text-dark">Special Plate Approvals Queue</h5>
-              <div className="d-flex align-items-center gap-3 flex-wrap">
-                <div className="d-flex align-items-center gap-2">
-                  <label className="text-secondary small mb-0" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Status:</label>
-                  <select
-                    className="form-select form-select-sm rounded-pill"
-                    style={{ width: '130px' }}
-                    value={approvalsStatusFilter}
-                    onChange={(e) => setApprovalsStatusFilter(e.target.value as any)}
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="resolved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="all">All Statuses</option>
-                  </select>
-                </div>
-
-                <div className="d-flex align-items-center gap-2">
-                  <label className="text-secondary small mb-0" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Sort By:</label>
-                  <select
-                    className="form-select form-select-sm rounded-pill"
-                    style={{ width: '150px' }}
-                    value={['created_at', 'license_plate', 'status', 'exception_type'].includes(approvalsSortKey) ? approvalsSortKey : 'created_at'}
-                    onChange={(e) => setApprovalsSortKey(e.target.value)}
-                  >
-                    <option value="created_at">Submission Date</option>
-                    <option value="license_plate">License Plate</option>
-                    <option value="status">Status</option>
-                    <option value="exception_type">Request Type</option>
-                  </select>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn btn-light btn-sm rounded-circle p-1 d-inline-flex align-items-center justify-content-center border"
-                  style={{ width: '32px', height: '32px' }}
-                  onClick={() => setApprovalsSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-                  title={`Toggle order (currently ${approvalsSortDir.toUpperCase()})`}
-                >
-                  <i className={`bi ${approvalsSortDir === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void loadPlateApprovals()}
-                  disabled={approvalsLoading}
-                  className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
-                >
-                  <i className={`bi bi-arrow-clockwise ${approvalsLoading ? 'spin' : ''}`}></i>
-                  <span>Refresh Queue</span>
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="card-body p-0">
-            <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0">
-                <thead className="bg-light text-secondary small text-uppercase">
-                  <tr>
-                    <ThSort label="License Plate" sortKey="license_plate" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3 ps-4" />
-                    <ThSort label="Customer Details" sortKey="customer_name" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
-                    <ThSort label="Status" sortKey="status" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
-                    <ThSort label="Submission Date" sortKey="created_at" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
-                    <th className="py-3 text-end pe-4">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {approvalsLoading ? (
-                    <tr>
-                      <td colSpan={5} className="text-center py-5">
-                        <div className="spinner-border text-primary me-2" role="status"></div>
-                        <span className="text-secondary">Loading plate approvals...</span>
-                      </td>
-                    </tr>
-                  ) : sortedPlateApprovals.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="text-center py-5 text-secondary">
-                        <i className="bi bi-shield-check fs-1 d-block mb-2 text-muted"></i>
-                        <span>No plate approval requests found.</span>
-                      </td>
-                    </tr>
-                  ) : (
-                    sortedPlateApprovals.map((item) => (
-                      <tr key={item.refund_exception_id}>
-                        <td className="ps-4 py-3">
-                          <span className="fw-bold font-monospace text-dark fs-6 bg-light px-2.5 py-1.5 rounded border border-secondary border-opacity-20 d-inline-block mb-1">
-                            {item.license_plate}
-                          </span>
-                          <span className="badge d-block text-start bg-info text-dark" style={{ width: 'fit-content', fontSize: '0.7rem' }}>
-                            Special Plate
-                          </span>
-                        </td>
-                        <td className="py-3">
-                          <div className="fw-semibold text-dark">{item.customer_name}</div>
-                          <div className="small text-muted">{item.customer_email}</div>
-                          {(() => {
-                            const desc = item.description || '';
-                            const fileMatch = desc.match(/\[File:\s*([^\]]+)\]/);
-                            const fileUrl = fileMatch ? fileMatch[1] : null;
-                            const cleanDesc = desc.replace(/\[File:\s*[^\]]+\]/, '').trim();
-                            
-                            return (
-                              <div className="mt-2 small text-secondary">
-                                <div>{cleanDesc}</div>
-                                {fileUrl && (
-                                  <div className="mt-2">
-                                    <span className="d-block text-muted mb-1 small fw-semibold">
-                                      Temporary Registration Document:
-                                    </span>
-                                    <button 
-                                      type="button"
-                                      onClick={() => setPreviewFile({
-                                        fileName: fileUrl.split('/').pop() || 'Verification Doc',
-                                        filePath: apiUrl(fileUrl),
-                                        fileType: fileUrl.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'
-                                      })}
-                                      className="d-inline-block border rounded p-1 hover-shadow bg-transparent"
-                                      style={{ transition: 'all 0.2s', cursor: 'pointer' }}
-                                    >
-                                      <img 
-                                        src={apiUrl(fileUrl)}
-                                        alt="Verification Doc" 
-                                        className="img-fluid rounded" 
-                                        style={{ maxHeight: '80px', objectFit: 'contain' }} 
-                                      />
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </td>
-                        <td className="py-3">
-                          {(() => {
-                            const status = item.status?.trim().toLowerCase();
-                            if (status === 'resolved' || status === 'approved') {
-                              return <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Approved</span>;
-                            }
-                            if (status === 'rejected') {
-                              return <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 border border-danger border-opacity-25 rounded-pill">Rejected</span>;
-                            }
-                            return <span className="badge bg-warning bg-opacity-10 text-warning px-3 py-2 border border-warning border-opacity-25 rounded-pill">Pending Review</span>;
-                          })()}
-                        </td>
-                        <td className="py-3 text-secondary small">
-                          {formatDate(item.created_at)}
-                        </td>
-                        <td className="py-3 pe-4 text-end">
-                          {item.status?.trim().toLowerCase() === 'pending_review' ? (
-                            <div className="d-flex justify-content-end gap-2">
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-success px-3 rounded-pill"
-                                onClick={() => handleApprovePlate(item.refund_exception_id, item.exception_type || '')}
-                                disabled={actionLoading}
-                              >
-                                <i className="bi bi-check-circle-fill me-1"></i> Approve
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-danger px-3 rounded-pill"
-                                onClick={() => handleOpenRejectModal(item.refund_exception_id)}
-                                disabled={actionLoading}
-                              >
-                                <i className="bi bi-x-circle-fill me-1"></i> Reject
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-muted small">
-                              {item.staff_note ? `Note: ${item.staff_note}` : 'Processed'}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div className="card-footer bg-transparent py-3 text-muted small d-flex justify-content-between align-items-center">
-            <span>Showing {sortedPlateApprovals.length} total verification requests</span>
-          </div>
-        </div>
-      )}
 
       {/* Customer Detail & Audit Modal */}
       {detailModalOpen && (
@@ -988,35 +617,6 @@ export default function CustomerManagementPage() {
                     </div>
                   </div>
                 </div>
-
-                {/* Registered Vehicles */}
-                <h6 className="fw-bold text-dark mb-3"><i className="bi bi-car-front text-primary me-2"></i>Registered Vehicles ({selectedCustomer.vehicles?.length || 0})</h6>
-                {(!selectedCustomer.vehicles || selectedCustomer.vehicles.length === 0) ? (
-                  <div className="p-3 border rounded-3 bg-light text-center text-muted small mb-4">
-                    No registered vehicles associated with this customer account.
-                  </div>
-                ) : (
-                  <div className="table-responsive border rounded-3 mb-4 shadow-sm">
-                    <table className="table table-sm table-striped align-middle mb-0 small">
-                      <thead className="bg-light text-secondary">
-                        <tr>
-                          <th className="py-2 ps-3" style={{ width: '100px' }}>Vehicle ID</th>
-                          <th className="py-2">License Plate</th>
-                          <th className="py-2">Model Description</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selectedCustomer.vehicles.map((v) => (
-                          <tr key={v.vehicleId}>
-                            <td className="ps-3 fw-bold text-secondary">#{v.vehicleId}</td>
-                            <td className="font-monospace fw-bold text-primary">{v.licensePlate}</td>
-                            <td className="text-dark">{v.model || 'No model description recorded'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -1108,52 +708,6 @@ export default function CustomerManagementPage() {
             </div>
           </form>
         </Modal>
-      )}
-
-      {/* Rejection Note Dialog Modal */}
-      {rejectionModalOpen && (
-        <Modal onClose={() => setRejectionModalOpen(false)}>
-          <ModalHeader
-            title="Reject Special Plate Request"
-            close={() => setRejectionModalOpen(false)}
-          />
-          <form onSubmit={handleRejectPlateSubmit}>
-            <div className="modal-body p-4">
-              <div className="mb-3">
-                <label htmlFor="rejectReason" className="form-label fw-semibold small text-dark">
-                  Rejection Reason / Note to Customer <span className="text-danger">*</span>
-                </label>
-                <textarea
-                  id="rejectReason"
-                  className="form-control"
-                  rows={3}
-                  placeholder="Provide detailed feedback on why this special plate is rejected (e.g. invalid document proof, formatting error)..."
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div className="sp-modal-footer d-flex justify-content-end gap-2">
-              <button type="button" onClick={() => setRejectionModalOpen(false)} className="btn btn-outline-secondary px-4">
-                Cancel
-              </button>
-              <button type="submit" disabled={actionLoading} className="btn btn-danger px-4 d-flex align-items-center gap-2">
-                {actionLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-x-circle-fill" />}
-                <span>Confirm Rejection</span>
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {previewFile && (
-        <AttachmentLightbox
-          fileName={previewFile.fileName}
-          filePath={previewFile.filePath}
-          fileType={previewFile.fileType}
-          onClose={() => setPreviewFile(null)}
-        />
       )}
     </>
   )

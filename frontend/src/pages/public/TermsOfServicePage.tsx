@@ -33,7 +33,7 @@ export default function TermsOfServicePage() {
           </div>
           <h1>Terms of Service</h1>
           <p>
-            These terms describe the rules for using SmartParking, including account and vehicle management and responsible use of the service.
+            These terms describe the rules for using SmartParking, including account management and responsible use of the service.
           </p>
         </section>
 
@@ -43,7 +43,6 @@ export default function TermsOfServicePage() {
             <h2>On this page</h2>
             <a href="#acceptance">Acceptance</a>
             <a href="#accounts">Accounts and eligibility</a>
-            <a href="#vehicles">Vehicle registration</a>
             <a href="#conduct">Acceptable use</a>
             <a href="#availability">Service availability</a>
             <a href="#liability">Responsibility</a>
@@ -65,23 +64,15 @@ export default function TermsOfServicePage() {
             <section className="legal-section" id="accounts">
               <h2>2. Accounts and eligibility</h2>
               <p>
-                You must provide accurate and current information when creating an account or submitting vehicle details. You are responsible for safeguarding your account access and for activity carried out through your account. Notify SmartParking promptly if you suspect unauthorized use.
+                You must provide accurate and current information when creating an account or submitting support details. You are responsible for safeguarding your account access and for activity carried out through your account. Notify SmartParking promptly if you suspect unauthorized use.
               </p>
             </section>
 
-            <section className="legal-section" id="vehicles">
-              <h2>3. Vehicle registration and facility rules</h2>
-              <ul>
-                <li>Registered vehicle records must accurately reflect your license plate, vehicle type, and supporting documentation.</li>
-                <li>You must follow entry and exit instructions and ensure vehicle details remain up to date.</li>
-              </ul>
-            </section>
-
             <section className="legal-section" id="conduct">
-              <h2>4. Acceptable use</h2>
+              <h2>3. Acceptable use</h2>
               <p>You may not misuse SmartParking or interfere with parking operations. Prohibited conduct includes:</p>
               <ul>
-                <li>Using false account or vehicle information.</li>
+                <li>Using false account information.</li>
                 <li>Duplicating or tampering with verification documents or account records.</li>
                 <li>Accessing another person's account or restricted staff functions without permission.</li>
                 <li>Disrupting the website, gate equipment, parking sensors, or security systems.</li>
@@ -90,21 +81,21 @@ export default function TermsOfServicePage() {
             </section>
 
             <section className="legal-section" id="availability">
-              <h2>5. Service availability and suspension</h2>
+              <h2>4. Service availability and suspension</h2>
               <p>
                 We work to keep portal services accurate and available, but availability may be interrupted by maintenance, network issues, equipment faults, emergencies, or events outside our reasonable control. We may restrict or suspend access when necessary to protect users, investigate misuse, or maintain safe operations.
               </p>
             </section>
 
             <section className="legal-section" id="liability">
-              <h2>6. Your responsibility and service limits</h2>
+              <h2>5. Your responsibility and service limits</h2>
               <p>
                 You remain responsible for your vehicle, belongings, and compliance with on-site safety instructions. To the extent permitted by applicable law, SmartParking is not responsible for indirect losses or for events outside its reasonable control. Nothing in these terms excludes rights or responsibilities that cannot legally be excluded.
               </p>
             </section>
 
             <section className="legal-section" id="changes">
-              <h2>8. Changes and contact</h2>
+              <h2>6. Changes and contact</h2>
               <p>
                 We may update these terms as the service changes. Continued use after an updated version is posted means the revised terms will apply from their effective date. For questions, call <a href="tel:0813583888">0813 583 888</a> or visit E2a-7 D1 Street, High-Tech Park, Thu Duc, Ho Chi Minh City.
               </p>

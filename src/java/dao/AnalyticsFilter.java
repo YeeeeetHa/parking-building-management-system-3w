@@ -12,14 +12,13 @@ public final class AnalyticsFilter {
 
     private final LocalDate startDate;
     private final LocalDate endDate;
-    private final Integer vehicleTypeId;
     private final boolean allTimes;
 
-    public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer vehicleTypeId) {
-        this(startDate, endDate, vehicleTypeId, false);
+    public AnalyticsFilter(LocalDate startDate, LocalDate endDate) {
+        this(startDate, endDate, false);
     }
 
-    public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer vehicleTypeId, boolean allTimes) {
+    public AnalyticsFilter(LocalDate startDate, LocalDate endDate, boolean allTimes) {
         if (startDate == null || endDate == null) {
             throw new IllegalArgumentException("Start date and end date are required.");
         }
@@ -31,20 +30,11 @@ public final class AnalyticsFilter {
         }
         this.startDate = startDate;
         this.endDate = endDate;
-        this.vehicleTypeId = positiveOrNull(vehicleTypeId, "vehicleTypeId");
         this.allTimes = allTimes;
-    }
-
-    private static Integer positiveOrNull(Integer value, String name) {
-        if (value != null && value.intValue() <= 0) {
-            throw new IllegalArgumentException(name + " must be a positive integer.");
-        }
-        return value;
     }
 
     public LocalDate getStartDate() { return startDate; }
     public LocalDate getEndDate() { return endDate; }
-    public Integer getVehicleTypeId() { return vehicleTypeId; }
     public boolean isAllTimes() { return allTimes; }
 
     public Date getStartTime() {

@@ -72,9 +72,7 @@ final class AnalyticsSupport {
                 : parseDate(request.getParameter("startDate"), today.minusDays(29), "startDate");
         LocalDate end = allTimes ? LocalDate.of(2099, 12, 31)
                 : parseDate(request.getParameter("endDate"), today, "endDate");
-        return new AnalyticsFilter(start, end,
-                optionalInt(request.getParameter("vehicleTypeId"), "vehicleTypeId"),
-                allTimes);
+        return new AnalyticsFilter(start, end, allTimes);
     }
 
     private static boolean parseBoolean(String value) {
@@ -90,34 +88,18 @@ final class AnalyticsSupport {
         }
     }
 
-    private static Integer optionalInt(String value, String field) {
-        if (value == null || value.trim().isEmpty()) return null;
-        try {
-            return Integer.valueOf(value.trim());
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException(field + " must be an integer.");
-        }
-    }
-
     static String filtersJson(FilterOptions options) {
         return ANALYTICS_GSON.toJson(options);
     }
 
     static String dashboardJson(DashboardData data) {
-        int vehicleTotal = data.vehicleTypes.stream().mapToInt(r -> r.count).sum();
-        JsonObject root = ANALYTICS_GSON.toJsonTree(data).getAsJsonObject();
-        JsonObject vehicleTypes = new JsonObject();
-        vehicleTypes.addProperty("total", vehicleTotal);
-        vehicleTypes.add("items", root.get("vehicleTypes"));
-        root.add("vehicleTypes", vehicleTypes);
-        return ANALYTICS_GSON.toJson(root);
+        return ANALYTICS_GSON.toJson(data);
     }
 
     static String reportJson(ReportData report) {
         JsonObject root = ANALYTICS_GSON.toJsonTree(report).getAsJsonObject();
         // Backward-compatible summary aliases for existing report clients.
         root.addProperty("totalServed", report.totalSessions);
-        root.addProperty("vehicleTurns", report.completedSessions);
         return ANALYTICS_GSON.toJson(root);
     }
 }

@@ -11,8 +11,6 @@
     <class>dto.SupportCase</class>
     <class>dto.SystemConfig</class>
     <class>dto.SystemNotification</class>
-    <class>dto.Vehicle</class>
-    <class>dto.Vehicletype</class>
     <exclude-unlisted-classes>false</exclude-unlisted-classes>
     <properties>
       <property name="javax.persistence.jdbc.url" value="jdbc:postgresql://localhost:5432/mainparkingdb"/>

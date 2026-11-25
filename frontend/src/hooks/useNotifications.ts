@@ -1,7 +1,18 @@
 import { useState, useEffect, useCallback } from 'react'
-import type { SystemNotification } from '../pages/admin/facility/types'
 import { getAuthToken, requestJson } from '../pages/admin/adminApi'
 import { ENDPOINTS } from '../api/endpoints'
+
+export interface SystemNotification {
+  notificationId: number
+  eventType: string
+  title: string
+  body?: string
+  targetRole?: string
+  entityType?: string | null
+  entityId?: number | null
+  createdAt: string
+  isRead: boolean
+}
 
 interface NotificationsResponse {
   success: boolean
