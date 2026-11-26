@@ -3,6 +3,7 @@ import { requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { MessageModal } from './adminShared'
 import { useAuth } from '../../hooks/useAuth'
+import { Button } from '../../components/reusable'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -165,14 +166,15 @@ export default function AdminSystemConfigPage() {
               />
             </div>
             <div className="col-md-2 mt-2 mt-md-0">
-              <button
-                type="button"
-                className="btn btn-sm sp-btn-teal w-100"
+              <Button
+                variant="primary"
+                size="sm"
+                fullWidth
                 disabled={configLoading || savingKey === parameter.key || !isAdmin}
                 onClick={() => void saveParameter(parameter.key)}
               >
                 {savingKey === parameter.key ? 'Saving...' : 'Save'}
-              </button>
+              </Button>
             </div>
           </div>
         ))}

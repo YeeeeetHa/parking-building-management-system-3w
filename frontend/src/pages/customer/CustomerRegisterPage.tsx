@@ -5,6 +5,7 @@ import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import SuccessOverlay from '../../components/SuccessOverlay'
+import { Button } from '../../components/reusable'
 import styles from './CustomerAuth.module.css'
 
 /**
@@ -237,26 +238,21 @@ export default function CustomerRegisterPage() {
                   }}
                 />
               </div>
-              <button
-                type="button"
-                className="btn btn-outline-info"
+              <Button
+                variant="outline-info"
                 style={{
-                  borderColor: '#0f8b82',
-                  color: '#0f8b82',
+                  borderColor: 'var(--sp-primary)',
+                  color: 'var(--sp-link)',
                   fontWeight: 600,
                   minWidth: '110px',
                 }}
                 onClick={handleSendOtp}
-                disabled={sendingOtp || otpTimer > 0}
+                loading={sendingOtp}
+                spinnerOnlyWhileLoading
+                disabled={otpTimer > 0}
               >
-                {sendingOtp ? (
-                  <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                ) : otpTimer > 0 ? (
-                  `Resend (${otpTimer}s)`
-                ) : (
-                  'Send Code'
-                )}
-              </button>
+                {otpTimer > 0 ? `Resend (${otpTimer}s)` : 'Send Code'}
+              </Button>
             </div>
             {emailErr && <div id="email-error" className={styles.errorText} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {emailErr}</div>}
             {otpSuccessMsg && <div className="text-success small mt-1"><i aria-hidden="true" className="bi bi-check-circle-fill"></i> {otpSuccessMsg}</div>}
@@ -336,19 +332,17 @@ export default function CustomerRegisterPage() {
           </div>
           {passErr && <div id="reg-password-error" className={`${styles.errorText} mb-3`} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {passErr}</div>}
 
-          <button type="submit" className={`${styles.submitBtn} mt-2`} disabled={loading || overlayShow}>
-            {loading ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                Creating Account…
-              </>
-            ) : (
-              <>
-                <span>Register Account</span>
-                <i aria-hidden="true" className="bi bi-check-lg fs-5"></i>
-              </>
-            )}
-          </button>
+          <Button
+            type="submit"
+            variant="unstyled"
+            className={`${styles.submitBtn} mt-2`}
+            loading={loading}
+            loadingText="Creating Account…"
+            disabled={overlayShow}
+          >
+            <span>Register Account</span>
+            <i aria-hidden="true" className="bi bi-check-lg fs-5"></i>
+          </Button>
         </form>
 
         <div className={styles.footerNav}>

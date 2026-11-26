@@ -18,7 +18,7 @@
 .eyebrow {
   display: inline-block;
   margin-bottom: 0.75rem;
-  color: var(--sp-primary);
+  color: var(--sp-link);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -27,13 +27,13 @@
 
 .hero h1 {
   margin: 0 0 0.65rem;
-  color: #102033;
+  color: var(--sp-ink);
   font-size: clamp(1.8rem, 5vw, 2.4rem);
   font-weight: 800;
 }
 
 .hero p {
-  color: #526174;
+  color: var(--sp-muted);
   font-size: 0.95rem;
   line-height: 1.65;
 }
@@ -45,9 +45,9 @@
   gap: 0.65rem;
   margin-bottom: 2rem;
   padding: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--sp-line);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.68);
+  background: color-mix(in srgb, var(--sp-surface) 78%, transparent);
   backdrop-filter: blur(10px);
 }
 
@@ -56,15 +56,15 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.45rem 0.8rem;
-  border: 1px solid #dce5ec;
+  border: 1px solid var(--sp-line);
   border-radius: 999px;
-  color: #334155;
-  background: #fff;
+  color: var(--sp-ink);
+  background: var(--sp-surface);
   font-size: 0.76rem;
 }
 
 .statusStrip i {
-  color: var(--sp-primary);
+  color: var(--sp-link);
 }
 
 .actionGrid {
@@ -77,11 +77,11 @@
 .actionCard {
   min-height: 250px;
   padding: 1.5rem;
-  border: 2px solid transparent;
+  border: 2px solid var(--sp-line);
   border-radius: 18px;
-  color: #102033;
-  background: #fff;
-  box-shadow: 0 5px 22px rgba(15, 23, 42, 0.07);
+  color: var(--sp-ink);
+  background: var(--sp-surface);
+  box-shadow: var(--sp-shadow-sm);
   text-align: left;
   text-decoration: none;
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
@@ -94,8 +94,8 @@ button.actionCard {
 
 .actionCard:hover {
   border-color: var(--sp-primary);
-  color: #102033;
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.11);
+  color: var(--sp-ink);
+  box-shadow: var(--sp-shadow);
   transform: translateY(-3px);
 }
 
@@ -116,7 +116,7 @@ button.actionCard {
 
 .actionCard h2 {
   margin-bottom: 0.55rem;
-  color: #102033;
+  color: var(--sp-ink);
   font-size: 1.05rem;
   font-weight: 800;
 }
@@ -124,13 +124,13 @@ button.actionCard {
 .actionCard p {
   min-height: 64px;
   margin-bottom: 1rem;
-  color: #526174;
+  color: var(--sp-muted);
   font-size: 0.84rem;
   line-height: 1.55;
 }
 
 .actionLink {
-  color: var(--sp-primary);
+  color: var(--sp-link);
   font-size: 0.82rem;
   font-weight: 800;
 }

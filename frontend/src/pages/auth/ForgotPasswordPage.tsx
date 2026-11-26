@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import StepProgress from '../../components/StepProgress'
+import { Button } from '../../components/reusable'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 
@@ -391,9 +392,9 @@ export default function ForgotPasswordPage() {
               )}
             </div>
 
-            <button type="submit" className="auth-btn-primary mt-3">
+            <Button type="submit" variant="auth" className="mt-3">
               Continue
-            </button>
+            </Button>
 
             <div className="d-flex justify-content-center mt-4">
               <Link to="/login" className="legal-back-link">
@@ -443,23 +444,23 @@ export default function ForgotPasswordPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              className="auth-btn-primary mb-2"
-              disabled={loading}
+            <Button
+              variant="auth"
+              className="mb-2"
+              loading={loading}
               onClick={handleSendOTP}
             >
-              {!loading && <span>Send Code</span>}
-              {loading && <span className="auth-spinner" aria-hidden="true" />}
-            </button>
+              <span>Send Code</span>
+            </Button>
 
-            <button
-              type="button"
-              className="btn btn-link w-100 text-decoration-none text-muted small"
+            <Button
+              variant="link"
+              fullWidth
+              className="text-decoration-none text-muted small"
               onClick={() => setStep(1)}
             >
               Change email address
-            </button>
+            </Button>
           </div>
         )}
 
@@ -489,28 +490,27 @@ export default function ForgotPasswordPage() {
               ))}
             </div>
 
-            <button type="submit" className="auth-btn-primary mb-3" disabled={loading}>
-              {!loading && <span>Verify Code</span>}
-              {loading && <span className="auth-spinner" aria-hidden="true" />}
-            </button>
+            <Button type="submit" variant="auth" className="mb-3" loading={loading}>
+              <span>Verify Code</span>
+            </Button>
 
             <div className="d-flex justify-content-between align-items-center">
-              <button
-                type="button"
-                className="btn btn-link text-decoration-none text-teal p-0 small fw-semibold"
+              <Button
+                variant="link"
+                className="text-decoration-none text-teal p-0 small fw-semibold"
                 disabled={timerActive || loading}
                 onClick={handleResendOTP}
               >
                 {timerActive ? `Resend in ${timerCount}s` : 'Resend Code'}
-              </button>
+              </Button>
 
-              <button
-                type="button"
-                className="btn btn-link text-decoration-none text-muted p-0 small"
+              <Button
+                variant="link"
+                className="text-decoration-none text-muted p-0 small"
                 onClick={() => setStep(1)}
               >
                 Change email
-              </button>
+              </Button>
             </div>
           </form>
         )}

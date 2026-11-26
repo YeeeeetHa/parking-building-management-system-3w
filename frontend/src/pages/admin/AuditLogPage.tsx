@@ -3,6 +3,7 @@ import { requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { AdminPagination, ThSort } from './adminShared'
 import PageHeader from '../../components/PageHeader'
+import { Button } from '../../components/reusable'
 
 type AuditEntry = {
   auditId: number
@@ -190,7 +191,7 @@ export default function AdminAuditLogPage() {
         />
 
         {/* Multi-field Filter Suite */}
-        <div className="card shadow-sm border-0 mb-4 animate__animated animate__fadeIn" style={{ borderRadius: '12px', background: '#fff' }}>
+        <div className="card shadow-sm border-0 mb-4 animate__animated animate__fadeIn" style={{ borderRadius: '12px' }}>
           <div className="card-body p-3">
             {/* Row 1: Search and Selection Fields */}
             <div className="row g-2 mb-2">
@@ -294,25 +295,30 @@ export default function AdminAuditLogPage() {
               {/* Reset & Refresh Buttons */}
               <div className="col-12 col-md-5 col-lg-6 d-flex align-items-center justify-content-end gap-2 ms-auto">
                 {hasActiveFilters && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                  <Button
+                    variant="outline-secondary"
+                    size="sm"
+                    className="d-inline-flex align-items-center gap-1"
                     style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px', whiteSpace: 'nowrap' }}
                     onClick={clearFilters}
                     title="Clear all filters & reset sorting"
+                    icon="bi-x-circle"
                   >
-                    <i className="bi bi-x-circle" /> Reset Filters
-                  </button>
+                    Reset Filters
+                  </Button>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1"
+                <Button
+                  variant="outline-primary"
+                  size="sm"
+                  className="d-inline-flex align-items-center justify-content-center gap-1"
                   style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px', whiteSpace: 'nowrap', minWidth: '95px' }}
                   onClick={fetchLogs}
                   disabled={loading}
+                  icon="bi-arrow-clockwise"
+                  iconClassName={loading ? 'spin' : ''}
                 >
-                  <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`} /> Refresh
-                </button>
+                  Refresh
+                </Button>
               </div>
             </div>
           </div>

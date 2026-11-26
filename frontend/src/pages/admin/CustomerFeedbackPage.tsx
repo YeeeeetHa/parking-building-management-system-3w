@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader, ThSort, useTableSort } from './adminShared'
+import { Button } from '../../components/reusable'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -351,19 +352,25 @@ export default function CustomerFeedbackPage() {
           </div>
         </div>
         <div className="d-flex gap-2 mt-3">
-          <button
-            className="btn btn-sm text-white"
-            style={{ background: 'var(--sp-primary)' }}
+          <Button
+            variant="primary"
+            size="sm"
             onClick={applyFilters}
+            icon="bi-funnel-fill"
+            iconClassName="me-1"
           >
-            <i className="bi bi-funnel-fill me-1" /> Apply Filters
-          </button>
-          <button
-            className="btn btn-sm btn-outline-secondary fw-semibold"
+            Apply Filters
+          </Button>
+          <Button
+            variant="outline-secondary"
+            size="sm"
+            className="fw-semibold"
             onClick={resetFilters}
+            icon="bi-arrow-counterclockwise"
+            iconClassName="me-1"
           >
-            <i className="bi bi-arrow-counterclockwise me-1" /> Reset
-          </button>
+            Reset
+          </Button>
         </div>
       </div>
 
@@ -371,15 +378,15 @@ export default function CustomerFeedbackPage() {
         {STATUS_TABS.map((tab) => {
           const isActive = filterStatus === tab.value
           return (
-            <button
+            <Button
               key={tab.value || 'all'}
-              type="button"
-              className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
-              style={isActive ? { background: 'var(--sp-primary)', borderColor: 'var(--sp-primary)' } : undefined}
+              variant={isActive ? 'primary' : 'outline-secondary'}
+              size="sm"
+              className="fw-semibold"
               onClick={() => applyStatusTab(tab.value)}
             >
               {tab.label}
-            </button>
+            </Button>
           )
         })}
       </div>
@@ -473,7 +480,7 @@ export default function CustomerFeedbackPage() {
             </p>
             <p className="mb-3"><strong>Submitted:</strong> {selectedFeedback.createdAt || '—'}</p>
             <label className="form-label fw-semibold mb-2">Message</label>
-            <div className="p-3 rounded border mb-3" style={{ background: '#f8fafc', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            <div className="p-3 rounded border mb-3" style={{ background: 'var(--sp-surface-soft)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
               {selectedFeedback.content || <em className="text-muted">No content provided.</em>}
             </div>
 
@@ -565,25 +572,25 @@ export default function CustomerFeedbackPage() {
 
             {/* ── Status-dependent action area ─────────────────────── */}
             {normalizeStatus(selectedFeedback.status) === 'Open' && (
-              <div className="p-3 mb-3 rounded border" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+              <div className="p-3 mb-3 rounded border" style={{ background: 'var(--sp-primary-soft)', borderColor: 'var(--sp-line)' }}>
                 <div className="small text-muted mb-2">
                   This feedback has not been reviewed yet. Press Received to start working on it.
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-sm text-white"
-                  style={{ background: 'var(--sp-primary)' }}
+                <Button
+                  variant="primary"
+                  size="sm"
                   onClick={() => markReceived(selectedFeedback)}
                   disabled={saving}
+                  icon="bi-inbox"
+                  iconClassName="me-1"
                 >
-                  <i className="bi bi-inbox me-1" />
                   {saving ? 'Saving…' : 'Received'}
-                </button>
+                </Button>
               </div>
             )}
 
             {normalizeStatus(selectedFeedback.status) === 'Processing' && (
-              <div className="p-3 mb-3 rounded border" style={{ background: '#f8fafc' }}>
+              <div className="p-3 mb-3 rounded border" style={{ background: 'var(--sp-surface-soft)' }}>
                 <div className="fw-semibold mb-2">Review Decision</div>
                 <div className="mb-2 d-flex gap-3">
                   <div className="form-check">
@@ -617,22 +624,25 @@ export default function CustomerFeedbackPage() {
                   onChange={(e) => setReply(e.target.value)}
                   placeholder="Type your response to the customer…"
                 />
-                <button
-                  type="button"
-                  className="btn btn-sm text-white"
-                  style={{ background: 'var(--sp-primary)' }}
+                <Button
+                  variant="primary"
+                  size="sm"
                   onClick={() => saveResolution(selectedFeedback)}
                   disabled={saving}
                 >
                   {saving ? 'Saving…' : 'Save'}
-                </button>
+                </Button>
               </div>
             )}
 
             {(normalizeStatus(selectedFeedback.status) === 'Confirmed' || normalizeStatus(selectedFeedback.status) === 'Rejected') && (
               <div
                 className="p-3 mb-3 rounded border"
-                style={{ background: normalizeStatus(selectedFeedback.status) === 'Confirmed' ? '#f0fdf4' : '#fef2f2' }}
+                style={{
+                  background: normalizeStatus(selectedFeedback.status) === 'Confirmed'
+                    ? 'rgba(34, 197, 94, 0.12)'
+                    : 'rgba(220, 38, 38, 0.12)',
+                }}
               >
                 <div className="fw-semibold mb-2">
                   {normalizeStatus(selectedFeedback.status) === 'Confirmed' ? '✓ Confirmed' : '✗ Rejected'}
@@ -645,9 +655,9 @@ export default function CustomerFeedbackPage() {
 
           </div>
           <div className="sp-modal-footer">
-            <button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedFeedback(null)}>
+            <Button variant="outline-secondary" onClick={() => setSelectedFeedback(null)}>
               Close
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

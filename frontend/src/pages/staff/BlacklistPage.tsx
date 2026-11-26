@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEv
 import { createPortal } from 'react-dom'
 import { useAuth } from '../../hooks/useAuth'
 import PageHeader from '../../components/PageHeader'
+import { Button } from '../../components/reusable'
 import { formatDate, requestJson } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { Alert, Modal, ModalFooter, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from '../admin/adminShared'
@@ -399,13 +400,27 @@ export default function BlacklistPage() {
   const pendingCount = reports.filter((report) => report.status === 'PENDING').length
   const pageActions = (
     <div className={styles.pageHeaderActions}>
-      <button type="button" className="btn btn-sm sp-btn-teal d-inline-flex align-items-center" onClick={() => setReportOpen(true)}>
-        <i className="bi bi-flag-fill me-1.5" />Report violation
-      </button>
+      <Button
+        variant="primary"
+        size="sm"
+        className="d-inline-flex align-items-center"
+        onClick={() => setReportOpen(true)}
+        icon="bi-flag-fill"
+        iconClassName="me-1.5"
+      >
+        Report violation
+      </Button>
       {canReview && (
-        <button type="button" className="btn btn-sm btn-outline-danger d-inline-flex align-items-center" onClick={() => setAddOpen(true)}>
-          <i className="bi bi-person-fill-slash me-1.5" />Add directly
-        </button>
+        <Button
+          variant="outline-danger"
+          size="sm"
+          className="d-inline-flex align-items-center"
+          onClick={() => setAddOpen(true)}
+          icon="bi-person-fill-slash"
+          iconClassName="me-1.5"
+        >
+          Add directly
+        </Button>
       )}
     </div>
   )
@@ -590,22 +605,26 @@ export default function BlacklistPage() {
                     {report.status === 'PENDING' ? (
                       canReview ? (
                         <div className="d-flex flex-column gap-1 align-items-end">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-success w-100 py-0 px-1"
+                          <Button
+                            variant="success"
+                            size="sm"
+                            fullWidth
+                            className="py-0 px-1"
                             style={{ fontSize: '0.7rem', height: '22px', lineHeight: '20px' }}
                             onClick={() => setReviewTarget({ report, decision: 'APPROVE' })}
                           >
                             Approve
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger w-100 py-0 px-1"
+                          </Button>
+                          <Button
+                            variant="outline-danger"
+                            size="sm"
+                            fullWidth
+                            className="py-0 px-1"
                             style={{ fontSize: '0.7rem', height: '22px', lineHeight: '20px' }}
                             onClick={() => setReviewTarget({ report, decision: 'REJECT' })}
                           >
                             Reject
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <span
@@ -919,7 +938,7 @@ function RestrictionDetailsModal({
       </section>
     </div>
     <div className="sp-modal-footer">
-      <button type="button" className="btn btn-light border" onClick={close}>Close</button>
+      <Button variant="light" onClick={close}>Close</Button>
     </div>
   </Modal>
 }

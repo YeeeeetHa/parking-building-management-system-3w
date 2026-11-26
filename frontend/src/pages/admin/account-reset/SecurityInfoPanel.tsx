@@ -6,7 +6,7 @@
 
 export default function SecurityInfoPanel() {
   return (
-    <aside className="p-5 text-white" style={{ background: 'linear-gradient(155deg, #1A1A1A 0%, #2C281F 100%)' }}>
+    <aside className="p-5 text-white" style={{ background: 'linear-gradient(155deg, #0E2A1C 0%, #16442C 100%)' }}>
       <div className="d-flex align-items-center justify-content-center mb-4 border rounded-3" style={{ width: '56px', height: '56px', background: 'rgba(255, 255, 255, .12)', borderColor: 'rgba(255, 255, 255, .25)', fontSize: '25px' }}>
         <i className="bi bi-shield-lock-fill" />
       </div>

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Button } from './reusable';
 
 interface Props {
   children?: ReactNode;
@@ -55,22 +56,23 @@ export default class ErrorBoundary extends Component<Props, State> {
               </div>
             )}
             <div className="d-grid gap-2">
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="lg"
                 onClick={this.handleReset}
-                className="btn btn-primary btn-lg fw-semibold d-flex align-items-center justify-content-center gap-2 shadow-sm"
+                className="fw-semibold d-flex align-items-center justify-content-center gap-2 shadow-sm"
+                icon="bi-arrow-clockwise"
               >
-                <i className="bi bi-arrow-clockwise"></i>
                 <span>Reload Application</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="outline-secondary"
                 onClick={() => window.location.href = '/'}
-                className="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2"
+                className="d-flex align-items-center justify-content-center gap-2"
+                icon="bi-house-door"
               >
-                <i className="bi bi-house-door"></i>
                 <span>Return to Homepage</span>
-              </button>
+              </Button>
             </div>
           </div>
         </div>

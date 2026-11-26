@@ -25,9 +25,10 @@ export default function AccessDeniedPage() {
           maxWidth: 440,
           padding: '40px 32px',
           borderRadius: 16,
-          background: '#fff',
+          background: 'var(--sp-surface)',
+          border: '1px solid var(--sp-line)',
           textAlign: 'center',
-          boxShadow: '0 4px 24px rgba(0, 0, 0, .08)',
+          boxShadow: 'var(--sp-shadow)',
         }}
       >
         {/* Brand Logo */}
@@ -41,7 +42,7 @@ export default function AccessDeniedPage() {
             justifyContent: 'center',
             borderRadius: 4,
             background: 'var(--sp-primary)',
-            color: 'var(--sp-ink)',
+            color: 'var(--sp-on-primary)',
             fontSize: 22,
             fontWeight: 700,
           }}
@@ -59,8 +60,8 @@ export default function AccessDeniedPage() {
             alignItems: 'center',
             justifyContent: 'center',
             borderRadius: '50%',
-            background: '#fff7ed',
-            color: '#c2410c',
+            background: 'var(--sp-primary-soft)',
+            color: 'var(--sp-link)',
           }}
           aria-hidden="true"
         >
@@ -80,14 +81,14 @@ export default function AccessDeniedPage() {
         </div>
 
         {/* Messaging & Actions */}
-        <h1 style={{ margin: '0 0 10px', fontSize: 24, color: '#1a2340' }}>
+        <h1 style={{ margin: '0 0 10px', fontSize: 24, color: 'var(--sp-ink)' }}>
           You Don't Have Access
         </h1>
         <p
           style={{
             margin: '0 auto 26px',
             maxWidth: 340,
-            color: '#6b7280',
+            color: 'var(--sp-muted)',
             fontSize: 14,
             lineHeight: 1.6,
           }}
@@ -106,7 +107,7 @@ export default function AccessDeniedPage() {
             justifyContent: 'center',
             borderRadius: 8,
             background: 'var(--sp-primary)',
-            color: 'var(--sp-ink)',
+            color: 'var(--sp-on-primary)',
             fontSize: 14,
             fontWeight: 600,
             textDecoration: 'none',
@@ -123,7 +124,7 @@ export default function AccessDeniedPage() {
             marginTop: 18,
             border: 0,
             background: 'none',
-            color: '#6366f1',
+            color: 'var(--sp-link)',
             font: '500 13px "Inter", sans-serif',
             cursor: 'pointer',
           }}

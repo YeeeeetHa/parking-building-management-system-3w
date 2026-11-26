@@ -5,6 +5,21 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" sizes="any" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SmartParking</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('sp_theme');
+          var pref = (saved === 'light' || saved === 'dark' || saved === 'system') ? saved : 'system';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = pref === 'system' ? (prefersDark ? 'dark' : 'light') : pref;
+          var root = document.documentElement;
+          root.classList.toggle('dark', resolved === 'dark');
+          root.setAttribute('data-theme', resolved);
+          root.setAttribute('data-bs-theme', resolved);
+          root.style.colorScheme = resolved;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { readSession, requestJson } from "./adminApi"
 import { ENDPOINTS } from "../../api/endpoints"
 import StepProgress from "../../components/StepProgress"
+import { ThemeSwitcher } from "../../components/reusable"
 import SecurityInfoPanel from "./account-reset/SecurityInfoPanel"
 import SendOtpStep from "./account-reset/SendOtpStep"
 import VerifyOtpStep from "./account-reset/VerifyOtpStep"
@@ -216,20 +217,23 @@ export default function AccountPasswordResetPage() {
     <div style={{
       minHeight: "100vh",
       fontFamily: "\"Inter\", sans-serif",
-      color: "#172033",
+      color: "var(--sp-ink)",
       background: "transparent"
     }}>
       {/* Top Header */}
-      <header className="d-flex align-items-center justify-content-between px-4 border-bottom" style={{ height: "72px", background: "rgba(255, 255, 255, .9)", backdropFilter: "blur(12px)" }}>
+      <header className="d-flex align-items-center justify-content-between px-4 border-bottom" style={{ height: "72px", background: "color-mix(in srgb, var(--sp-surface) 90%, transparent)", borderColor: "var(--sp-line)", backdropFilter: "blur(12px)" }}>
         <Link to={homePath} className="d-flex align-items-center gap-2 fw-bold text-dark text-decoration-none">
-          <div className="d-flex align-items-center justify-content-center rounded" style={{ width: "38px", height: "38px", background: "var(--sp-primary)", color: "var(--sp-ink)", boxShadow: "0 8px 20px rgba(var(--sp-primary-rgb), .24)" }}>
+          <div className="d-flex align-items-center justify-content-center rounded" style={{ width: "38px", height: "38px", background: "var(--sp-primary)", color: "var(--sp-on-primary)", boxShadow: "0 8px 20px rgba(var(--sp-primary-rgb), .24)" }}>
             <i className="bi bi-p-square-fill" />
           </div>
           <span className="d-none d-sm-inline">SmartParking Admin</span>
         </Link>
-        <Link to="/admin/profile" className="text-decoration-none fw-semibold" style={{ color: "#64748b" }}>
-          <i className="bi bi-arrow-left me-2" />Back to Account
-        </Link>
+        <div className="d-flex align-items-center gap-3">
+          <ThemeSwitcher compact />
+          <Link to="/admin/profile" className="text-decoration-none fw-semibold" style={{ color: "var(--sp-muted)" }}>
+            <i className="bi bi-arrow-left me-2" />Back to Account
+          </Link>
+        </div>
       </header>
 
       {/* Main Content Shell */}
@@ -239,10 +243,10 @@ export default function AccountPasswordResetPage() {
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
         overflow: "hidden",
-        border: "1px solid rgba(203, 213, 225, .85)",
+        border: "1px solid var(--sp-line)",
         borderRadius: "24px",
-        background: "#fff",
-        boxShadow: "0 24px 70px rgba(15, 23, 42, .12)"
+        background: "var(--sp-surface)",
+        boxShadow: "var(--sp-shadow-lg)"
       }}>
 
         {/* Left Side: Security Info Panel */}
@@ -256,7 +260,7 @@ export default function AccountPasswordResetPage() {
           <h2 className="fw-bold mb-2" style={{ fontSize: "clamp(24px, 3vw, 31px)" }}>
             {stepTitle}
           </h2>
-          <p className="mb-4" style={{ color: "#64748b", lineHeight: "1.55", minHeight: "48px" }}>
+          <p className="mb-4" style={{ color: "var(--sp-muted)", lineHeight: "1.55", minHeight: "48px" }}>
             {stepDescription}
           </p>
 

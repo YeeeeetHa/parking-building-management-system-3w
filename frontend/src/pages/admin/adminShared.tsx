@@ -6,6 +6,7 @@ import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom'
 import { apiUrl, clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import NotificationBell from '../../components/NotificationBell'
+import { Button, ThemeSwitcher } from '../../components/reusable'
 import './adminPages.css'
 import {
   modalBackdropVariants,
@@ -138,6 +139,7 @@ export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {})
         <div id="sp-account-page-actions" className="sp-account-page-actions" />
         {headerAction}
         <div className="d-flex align-items-center gap-2">
+          <ThemeSwitcher compact />
           <NotificationBell />
           <div className="sp-account-menu" ref={accountMenuRef} onMouseEnter={() => setAccountOpen(true)} onMouseLeave={() => setAccountOpen(false)}>
             <button type="button" className="sp-account-button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)}>{initial}</button>
@@ -268,7 +270,7 @@ export function MessageModal({ message, type, onClose }: {
       <div className="p-4 text-center" style={{ minWidth: 320 }}>
         <i className={`bi ${icon} display-3 mb-3 d-block`}></i>
         <p className="fs-5 mb-4">{message}</p>
-        <button className="btn sp-btn-teal px-4" onClick={onClose}>Close</button>
+        <Button variant="primary" className="px-4" onClick={onClose}>Close</Button>
       </div>
     </Modal>
   )
@@ -412,12 +414,12 @@ export function ModalFooter({ busy, close, label }: { busy: boolean; close: () =
   // Renders the user interface and passes down props
   return (
     <div className="sp-modal-footer">
-      <button type="button" className="btn btn-outline-secondary" onClick={close} disabled={busy}>
+      <Button variant="outline-secondary" onClick={close} disabled={busy}>
         Cancel
-      </button>
-      <button type="submit" className="btn sp-btn-teal" disabled={busy}>
+      </Button>
+      <Button type="submit" variant="primary" disabled={busy}>
         {busy ? 'Saving...' : label}
-      </button>
+      </Button>
     </div>
   )
 }

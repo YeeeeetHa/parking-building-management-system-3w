@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import BrandLogo from "./BrandLogo";
+import { ThemeSwitcher } from "./reusable";
 import BlacklistDetailsModal, { type BlacklistDetails } from "./BlacklistDetailsModal";
 import { useCustomerAuth, clearCustomerAuth } from "../hooks/useCustomerAuth";
 import { useAuth, clearAuth } from "../hooks/useAuth";
@@ -193,6 +194,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
         <div className={styles.navActions}>
           {rightContent || (
             <div className={styles.navAccountCluster}>
+              <ThemeSwitcher compact />
               <Link to="/" className={styles.homeBtn}>
                 <i className="bi bi-house-door me-1" />
                 <span className={styles.navActionLabel}>Home</span>

@@ -8,13 +8,13 @@
 
 .dashboardHeader {
   background:
-    radial-gradient(circle at 88% 8%, rgba(var(--sp-primary-rgb), 0.4), transparent 36%),
-    linear-gradient(135deg, #1A1A1A 0%, #2C281F 100%);
-  border-bottom: 1px solid rgba(197, 160, 89, 0.28);
+    radial-gradient(circle at 88% 8%, rgba(var(--sp-primary-rgb), 0.38), transparent 36%),
+    linear-gradient(135deg, #0E2A1C 0%, #16442C 100%);
+  border-bottom: 1px solid rgba(var(--sp-primary-rgb), 0.32);
   padding: 2.2rem 0;
   position: relative;
   overflow: hidden;
-  color: #FFFCFA;
+  color: #FFFFFF;
 }
 
 .heroContent {
@@ -95,26 +95,26 @@
 }
 
 .statCard {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
   border-radius: 20px;
   padding: 1.5rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+  box-shadow: var(--sp-shadow-sm);
   transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
 }
 
 .statCard:hover {
   transform: translateY(-3px);
   border-color: var(--sp-primary);
-  box-shadow: 0 10px 25px rgba(var(--sp-primary-rgb), 0.12);
+  box-shadow: 0 10px 25px rgba(var(--sp-primary-rgb), 0.14);
 }
 
 .statInfo h3 {
   font-size: 0.8rem;
-  color: #64748b;
+  color: var(--sp-muted);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -124,7 +124,7 @@
 .statInfo p {
   font-size: 1.8rem;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--sp-ink);
   margin: 0;
 }
 
@@ -146,7 +146,7 @@
 .sectionTitle {
   font-size: 1.3rem;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--sp-ink);
   margin: 0 0 1.25rem 0;
   display: flex;
   align-items: center;
@@ -161,16 +161,16 @@
 }
 
 .actionBtn {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
   border-radius: 16px;
   padding: 1.15rem 1rem;
   text-decoration: none;
-  color: #0f172a;
+  color: var(--sp-ink);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--sp-shadow-sm);
   transition: all 0.2s ease;
   position: relative;
   overflow: hidden;
@@ -187,15 +187,15 @@
 }
 
 .actionBtn:hover {
-  background: #ffffff;
+  background: var(--sp-surface);
   transform: translateY(-3px);
   border-color: var(--sp-primary);
-  box-shadow: 0 12px 25px -5px rgba(var(--sp-primary-rgb), 0.15);
-  color: var(--sp-primary);
+  box-shadow: 0 12px 25px -5px rgba(var(--sp-primary-rgb), 0.16);
+  color: var(--sp-link);
 }
 
 .actionBtn:hover::before {
-  background: linear-gradient(90deg, var(--sp-primary), #0ea5e9);
+  background: linear-gradient(90deg, var(--sp-primary), var(--sp-primary-dark));
 }
 
 .actionIcon {
@@ -203,18 +203,18 @@
   height: 42px;
   border-radius: 10px;
   background: var(--sp-primary-soft);
-  border: 1px solid var(--sp-primary-soft);
+  border: 1px solid var(--sp-line);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.25rem;
-  color: var(--sp-primary);
+  color: var(--sp-link);
 }
 
 .actionText h4 {
   font-size: 0.96rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--sp-ink);
   margin: 0 0 0.25rem 0;
   white-space: nowrap;
   overflow: hidden;
@@ -224,7 +224,7 @@
 .actionText p {
   font-size: 0.78rem;
   line-height: 1.35;
-  color: #64748b;
+  color: var(--sp-muted);
   margin: 0;
 }
 
@@ -247,17 +247,17 @@
 }
 
 .tabbedCard {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
   border-radius: 20px;
   padding: 1.75rem 2rem;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--sp-shadow);
 }
 
 .tabNav {
   display: flex;
   gap: 8px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--sp-line);
   padding-bottom: 1rem;
   margin-bottom: 1.5rem;
   flex-wrap: wrap;
@@ -266,7 +266,7 @@
 .tabBtn {
   background: transparent;
   border: 1px solid transparent;
-  color: #64748b;
+  color: var(--sp-muted);
   padding: 0.6rem 1.25rem;
   font-size: 0.95rem;
   font-weight: 600;
@@ -279,13 +279,13 @@
 }
 
 .tabBtn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--sp-surface-soft);
+  color: var(--sp-ink);
 }
 
 .tabActive {
   background: var(--sp-primary) !important;
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
   border: 1px solid var(--sp-primary) !important;
 }
 
@@ -312,15 +312,15 @@
   font-size: 0.78rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: #64748b;
-  border-bottom: 1.5px solid #e2e8f0;
+  color: var(--sp-muted);
+  border-bottom: 1.5px solid var(--sp-line);
 }
 
 .dataTable td {
   padding: 1.1rem 1rem;
   font-size: 0.92rem;
-  color: #1e293b;
-  border-bottom: 1px solid #f1f5f9;
+  color: var(--sp-ink);
+  border-bottom: 1px solid var(--sp-line);
 }
 
 .dataTable tr:last-child td {
@@ -328,7 +328,7 @@
 }
 
 .dataTable tr:hover td {
-  background: #f8fafc;
+  background: var(--sp-surface-soft);
 }
 
 .badge {
@@ -730,14 +730,14 @@
 
 /* ── Customer Profile Settings Tab ────────────────────────────────── */
 .settingsForm {
-  color: #0f172a;
+  color: var(--sp-ink);
   padding: 0.5rem 0;
 }
 
 .sectionTitleSm {
   font-size: 1.1rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--sp-ink);
   margin: 0 0 0.25rem 0;
   display: flex;
   align-items: center;
@@ -746,7 +746,7 @@
 
 .sectionDescSm {
   font-size: 0.85rem;
-  color: #64748b;
+  color: var(--sp-muted);
   margin: 0 0 1.25rem 0;
 }
 
@@ -758,17 +758,17 @@
   display: block;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #334155;
+  color: var(--sp-ink);
   margin-bottom: 0.4rem;
 }
 
 .inputDark {
   width: 100%;
-  background: #f8fafc;
-  border: 1.5px solid #cbd5e1;
+  background: var(--sp-canvas);
+  border: 1.5px solid var(--sp-line);
   border-radius: 10px;
   padding: 0.65rem 1rem;
-  color: #0f172a;
+  color: var(--sp-ink);
   font-size: 0.95rem;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -776,7 +776,7 @@
 .inputDark:focus {
   outline: none;
   border-color: var(--sp-primary);
-  background: #ffffff;
+  background: var(--sp-surface);
   box-shadow: 0 0 0 3px rgba(var(--sp-primary-rgb), 0.15);
 }
 
@@ -796,17 +796,17 @@
 
 .readOnlyBox {
   width: 100%;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-line);
   border-radius: 10px;
   padding: 0.65rem 1rem;
-  color: #475569;
+  color: var(--sp-muted);
   font-weight: 600;
 }
 
 .btnSave {
   background: var(--sp-primary);
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   font-weight: 700;
   font-size: 0.92rem;
   padding: 0.7rem 1.6rem;
@@ -823,7 +823,7 @@
 .btnSave:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(var(--sp-primary-rgb), 0.4);
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
 }
 
 .btnSave:disabled {
@@ -832,12 +832,12 @@
 }
 
 .btnPassword {
-  background: var(--sp-ink);
+  background: #0E2A1C;
   color: var(--sp-primary);
   font-weight: 700;
   font-size: 0.92rem;
   padding: 0.7rem 1.6rem;
-  border: none;
+  border: 1px solid rgba(var(--sp-primary-rgb), 0.35);
   border-radius: 10px;
   cursor: pointer;
   transition: transform 0.15s, box-shadow 0.15s;
@@ -849,7 +849,7 @@
 
 .btnPassword:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(26, 26, 26, 0.28);
+  box-shadow: 0 8px 20px rgba(14, 42, 28, 0.28);
   color: var(--sp-primary);
 }
 
@@ -860,6 +860,6 @@
 
 .divider {
   height: 1px;
-  background: #e2e8f0;
+  background: var(--sp-line);
   margin: 2rem 0;
 }

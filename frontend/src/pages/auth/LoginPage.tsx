@@ -4,6 +4,7 @@ import { setAuthRole, type StaffRole } from '../../hooks/useAuth'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import SuccessOverlay from '../../components/SuccessOverlay'
+import { Button } from '../../components/reusable'
 
 interface SessionData {
   authenticated: boolean
@@ -403,10 +404,9 @@ export default function LoginPage() {
             </Link>
           </div>
 
-          <button type="submit" className="auth-btn-primary" disabled={loading}>
-            {!loading && <span>Login</span>}
-            {loading && <span className="auth-spinner" aria-hidden="true" />}
-          </button>
+          <Button type="submit" variant="auth" loading={loading}>
+            <span>Login</span>
+          </Button>
 
           {/* ── Google SSO Rendering ───────────────────────── */}
           <div className="auth-divider">or</div>

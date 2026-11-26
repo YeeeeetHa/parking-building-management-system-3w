@@ -1,4 +1,5 @@
 import type { AnalyticsFilters } from './analytics'
+import { Button } from '../../components/reusable'
 
 type Props = {
   filters: AnalyticsFilters
@@ -43,33 +44,45 @@ export default function AnalyticsFilterBar({
           onChange={(value) => update('endDate', value)}
         />
         <div className="sp-filter-field sp-filter-button-field">
-          <button
-            type="button"
-            className={`btn sp-filter-all-times w-100 ${filters.allTimes ? 'active' : ''}`}
+          <Button
+            variant="unstyled"
+            fullWidth
+            className={`btn sp-filter-all-times ${filters.allTimes ? 'active' : ''}`}
             aria-pressed={filters.allTimes}
             disabled={loading}
             onClick={toggleAllTimes}
+            icon="bi-infinity"
+            iconClassName="me-1"
           >
-            <i className="bi bi-infinity me-1" />All times
-          </button>
+            All times
+          </Button>
         </div>
         <div className="sp-filter-field sp-filter-apply-group">
           <div className="sp-filter-reload-wrapper">
-            <button
-              type="button"
-              className="btn btn-link p-0 sp-filter-reload-link"
+            <Button
+              variant="link"
+              className="p-0 sp-filter-reload-link"
               disabled={loading}
               onClick={onReset}
               aria-label="Reset filters"
               title="Reset filters"
+              icon="bi-arrow-counterclockwise"
+              iconClassName="me-1"
             >
-              <i className="bi bi-arrow-counterclockwise me-1" />Reset
-            </button>
+              Reset
+            </Button>
           </div>
-          <button type="button" className="btn sp-filter-apply w-100" disabled={loading} onClick={() => onSubmit()}>
-            <i className="bi bi-funnel-fill me-1" />
+          <Button
+            variant="unstyled"
+            fullWidth
+            className="btn sp-filter-apply"
+            disabled={loading}
+            onClick={() => onSubmit()}
+            icon="bi-funnel-fill"
+            iconClassName="me-1"
+          >
             {loading ? '...' : 'Apply Filters'}
-          </button>
+          </Button>
         </div>
       </div>
     </section>

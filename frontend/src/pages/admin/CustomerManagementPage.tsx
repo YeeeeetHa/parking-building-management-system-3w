@@ -3,6 +3,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { AdminPagination, Alert, Modal, ModalHeader, ThSort, useTableSort } from './adminShared'
+import { Button } from '../../components/reusable'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -281,8 +282,9 @@ export default function CustomerManagementPage() {
   }
 
   const blacklistAction = canManage ? (
-    <button
-      type="button"
+    <Button
+      variant="outline-danger"
+      size="sm"
       onClick={() => {
         setBlacklistCustomerId(null)
         setBlacklistCustomerName('')
@@ -290,12 +292,12 @@ export default function CustomerManagementPage() {
         setBlacklistReason('')
         setBlacklistModalOpen(true)
       }}
-      className="btn btn-outline-danger btn-sm d-flex align-items-center gap-2 fw-semibold px-3 py-2 rounded-pill shadow-sm"
+      className="d-flex align-items-center gap-2 fw-semibold px-3 py-2 rounded-pill shadow-sm"
       aria-label="Add entry to security blacklist"
+      icon="bi-person-fill-slash"
     >
-      <i className="bi bi-person-fill-slash"></i>
       <span>Security Blacklist Entry</span>
-    </button>
+    </Button>
   ) : null
 
   return (
@@ -333,13 +335,15 @@ export default function CustomerManagementPage() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
-                  <button
-                    className={`btn ${isAdvancedOpen ? 'btn-secondary text-white' : 'btn-outline-secondary'}`}
-                    type="button"
+                  <Button
+                    variant={isAdvancedOpen ? 'secondary' : 'outline-secondary'}
+                    className={isAdvancedOpen ? 'text-white' : ''}
                     onClick={() => setShowAdvanced(!isAdvancedOpen)}
+                    icon="bi-funnel-fill"
+                    iconClassName="me-1"
                   >
-                    <i className="bi bi-funnel-fill"></i> Filters
-                  </button>
+                    Filters
+                  </Button>
                 </div>
               </div>
               <div className="col-12 col-md-6 col-lg-4">
@@ -361,15 +365,17 @@ export default function CustomerManagementPage() {
                 </div>
               </div>
               <div className="col-12 col-lg-3 text-end">
-                <button
-                  type="button"
+                <Button
+                  variant="outline-secondary"
+                  size="sm"
                   onClick={() => void loadCustomers(true)}
                   disabled={loading}
-                  className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                  className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                  icon="bi-arrow-clockwise"
+                  iconClassName={loading ? 'spin' : ''}
                 >
-                  <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
                   <span>Refresh Grid</span>
-                </button>
+                </Button>
               </div>
             </div>
             {isAdvancedOpen && (
@@ -395,9 +401,10 @@ export default function CustomerManagementPage() {
                   </div>
                 </div>
                 <div className="col-12 text-end">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-link text-decoration-none text-secondary"
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="text-decoration-none text-secondary"
                     onClick={() => {
                       setStartDateFilter('')
                       setEndDateFilter('')
@@ -405,7 +412,7 @@ export default function CustomerManagementPage() {
                     }}
                   >
                     Reset Filters
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -473,36 +480,45 @@ export default function CustomerManagementPage() {
                         </td>
                         <td className="py-3 pe-4 text-end" onClick={(e) => e.stopPropagation()}>
                           <div className="btn-group shadow-sm" role="group" aria-label="Customer Actions">
-                            <button
-                              type="button"
+                            <Button
+                              variant="outline-primary"
+                              size="sm"
                               onClick={() => openDetailModal(c.customerId)}
-                              className="btn btn-outline-primary btn-sm px-3"
+                              className="px-3"
                               title="Inspect Profile & History"
+                              icon="bi-eye"
+                              iconClassName="me-1"
                             >
-                              <i className="bi bi-eye"></i> Details
-                            </button>
+                              Details
+                            </Button>
                             {canManage && (
                               c.status.toLowerCase() === 'active' ? (
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="outline-danger"
+                                  size="sm"
                                   onClick={() => handleStatusChange(c.customerId, 'suspended')}
                                   disabled={actionLoading}
-                                  className="btn btn-outline-danger btn-sm px-3"
+                                  className="px-3"
                                   style={{ color: '#ef4444', borderColor: '#fca5a5' }}
                                   title="Suspend Account Access"
+                                  icon="bi-pause-circle"
+                                  iconClassName="me-1"
                                 >
-                                  <i className="bi bi-pause-circle"></i> Suspend
-                                </button>
+                                  Suspend
+                                </Button>
                               ) : (
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="outline-success"
+                                  size="sm"
                                   onClick={() => handleStatusChange(c.customerId, 'active')}
                                   disabled={actionLoading}
-                                  className="btn btn-outline-success btn-sm px-3"
+                                  className="px-3"
                                   title="Reactivate Account"
+                                  icon="bi-check-circle"
+                                  iconClassName="me-1"
                                 >
-                                  <i className="bi bi-check-circle"></i> Reactivate
-                                </button>
+                                  Reactivate
+                                </Button>
                               )
                             )}
                           </div>
@@ -585,8 +601,9 @@ export default function CustomerManagementPage() {
                        {canManage && (
                         <div className="d-grid gap-2 border-top pt-3">
                           {selectedCustomer.status.toLowerCase() !== 'blacklisted' && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="outline-danger"
+                              size="sm"
                               onClick={() => {
                                 setBlacklistCustomerId(selectedCustomer.customerId)
                                 setBlacklistCustomerName(selectedCustomer.name || '')
@@ -595,22 +612,23 @@ export default function CustomerManagementPage() {
                                 setDetailModalOpen(false)
                                 setBlacklistModalOpen(true)
                               }}
-                              className="btn btn-outline-danger btn-sm text-start d-flex align-items-center justify-content-between px-3"
+                              className="text-start d-flex align-items-center justify-content-between px-3"
                             >
                               <span><i className="bi bi-exclamation-triangle me-2"></i>Add to Security Blacklist</span>
                               <i className="bi bi-arrow-right-short"></i>
-                            </button>
+                            </Button>
                           )}
                           {selectedCustomer.status.toLowerCase() !== 'active' && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="success"
+                              size="sm"
                               onClick={() => handleStatusChange(selectedCustomer.customerId, 'active')}
                               disabled={actionLoading}
-                              className="btn btn-success btn-sm text-start d-flex align-items-center justify-content-between px-3 text-white"
+                              className="text-start d-flex align-items-center justify-content-between px-3 text-white"
                             >
                               <span><i className="bi bi-unlock-fill me-2"></i>Restore Full Account Access</span>
                               <i className="bi bi-arrow-right-short"></i>
-                            </button>
+                            </Button>
                           )}
                         </div>
                        )}
@@ -621,9 +639,9 @@ export default function CustomerManagementPage() {
             )}
           </div>
           <div className="sp-modal-footer d-flex justify-content-end">
-            <button type="button" onClick={() => setDetailModalOpen(false)} className="btn btn-secondary px-4">
+            <Button variant="secondary" onClick={() => setDetailModalOpen(false)} className="px-4">
               Close Preview
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
@@ -698,13 +716,19 @@ export default function CustomerManagementPage() {
               </div>
             </div>
             <div className="sp-modal-footer d-flex justify-content-end gap-2">
-              <button type="button" onClick={() => setBlacklistModalOpen(false)} className="btn btn-outline-secondary px-4">
+              <Button variant="outline-secondary" onClick={() => setBlacklistModalOpen(false)} className="px-4">
                 Cancel
-              </button>
-              <button type="submit" disabled={actionLoading} className="btn btn-danger px-4 d-flex align-items-center gap-2">
-                {actionLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-shield-slash-fill" />}
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                loading={actionLoading}
+                loadingText="Confirm Restriction"
+                className="px-4 d-flex align-items-center gap-2"
+                icon="bi-shield-slash-fill"
+              >
                 <span>Confirm Restriction</span>
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

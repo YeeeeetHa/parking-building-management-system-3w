@@ -4,6 +4,8 @@
    the backend. Supports resend with a countdown.
    ───────────────────────────────────────────── */
 
+import { Button } from '../../../components/reusable';
+
 interface VerifyOtpStepProps {
   accountEmail: string;
   devOtp: string;
@@ -58,25 +60,29 @@ export default function VerifyOtpStep({
 
       <div className="d-flex justify-content-between align-items-center mb-4" style={{ fontSize: '13px', color: '#64748b' }}>
         <span>{resendSeconds > 0 ? `You can resend in ${resendSeconds}s` : 'Did not receive the code?'}</span>
-        <button
-          className="btn btn-link p-0 fw-bold text-decoration-none"
+        <Button
+          variant="link"
+          className="p-0 fw-bold text-decoration-none"
           style={{ color: resendSeconds > 0 ? '#94a3b8' : 'var(--sp-primary)' }}
           onClick={() => onResend()}
           disabled={resendSeconds > 0 || loading}
         >
           Resend OTP
-        </button>
+        </Button>
       </div>
 
-      <button
-        className="btn w-100 fw-bold text-white d-flex justify-content-center align-items-center"
-        style={{ minHeight: '48px', background: 'var(--sp-primary)', borderRadius: '10px' }}
+      <Button
+        variant="primary"
+        fullWidth
+        className="fw-bold d-flex justify-content-center align-items-center"
+        style={{ minHeight: '48px', borderRadius: '10px' }}
         onClick={onVerify}
-        disabled={loading || otp.length !== 6}
+        loading={loading}
+        loadingText="Verify OTP"
+        disabled={otp.length !== 6}
       >
-        {loading ? <span className="spinner-border spinner-border-sm me-2" /> : null}
         Verify OTP
-      </button>
+      </Button>
     </div>
   );
 }

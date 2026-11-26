@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ThemeSwitcher } from '../../components/reusable'
 
 /* ── Component ──────────────────────────────────────────────────────────── */
 
@@ -18,10 +19,13 @@ export default function PrivacyPolicyPage() {
             <span className="brand-sub d-block">Convenience Parking</span>
           </span>
         </Link>
-        <Link to="/" className="legal-back-link">
-          <i className="bi bi-arrow-left" aria-hidden="true"></i>
-          <span>Back to Home</span>
-        </Link>
+        <div className="d-flex align-items-center gap-2">
+          <ThemeSwitcher compact />
+          <Link to="/" className="legal-back-link">
+            <i className="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>Back to Home</span>
+          </Link>
+        </div>
       </header>
 
       {/* ── Main Content Area ──────────────────────────────────────────── */}

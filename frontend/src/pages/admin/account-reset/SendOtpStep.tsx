@@ -4,6 +4,8 @@
    registered email address.
    ───────────────────────────────────────────── */
 
+import { Button } from '../../../components/reusable';
+
 interface SendOtpStepProps {
   accountEmail: string;
   accountUsername: string;
@@ -50,15 +52,18 @@ export default function SendOtpStep({
           <div className="fw-bold" style={{ overflowWrap: 'anywhere' }}>{accountEmail || 'Loading...'}</div>
         </div>
       </div>
-      <button
-        className="btn w-100 fw-bold text-white d-flex justify-content-center align-items-center"
-        style={{ minHeight: '48px', background: 'var(--sp-primary)', borderRadius: '10px' }}
+      <Button
+        variant="primary"
+        fullWidth
+        className="fw-bold d-flex justify-content-center align-items-center"
+        style={{ minHeight: '48px', borderRadius: '10px' }}
         onClick={() => onSend()}
-        disabled={loading || !accountEmail || !accountUsername.trim()}
+        loading={loading}
+        loadingText="Send verification code"
+        disabled={!accountEmail || !accountUsername.trim()}
       >
-        {loading ? <span className="spinner-border spinner-border-sm me-2" /> : null}
         Send verification code
-      </button>
+      </Button>
     </div>
   );
 }

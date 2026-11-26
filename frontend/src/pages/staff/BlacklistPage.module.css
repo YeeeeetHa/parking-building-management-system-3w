@@ -72,15 +72,15 @@
 }
 
 .rowActionView {
-  color: #856323;
+  color: var(--sp-link);
   border: 1px solid rgba(var(--sp-primary-rgb), 0.62);
-  background: #fffdf8;
+  background: var(--sp-surface-soft);
 }
 
 .rowActionView:hover:not(:disabled) {
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   border-color: var(--sp-primary);
-  background: var(--sp-primary-soft);
+  background: var(--sp-primary);
 }
 
 .rowActionPayment {

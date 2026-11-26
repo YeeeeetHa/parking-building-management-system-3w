@@ -23,44 +23,45 @@
 
 /* ── Authenticated identity card ─────────────────────────────────── */
 .authInfoCard {
-  background: #e6f7f5;
-  border: 1px solid #b2e0dc;
+  background: var(--sp-primary-soft);
+  border: 1px solid var(--sp-line);
   border-radius: 12px;
   padding: 0.75rem 1rem;
   margin-bottom: 1.25rem;
   font-size: 0.85rem;
-  color: var(--sp-primary);
+  color: var(--sp-link);
   text-align: center;
 }
 
 /* ── Feedback card ──────────────────────────────────────────────── */
 .feedbackCard {
-  background: #fff;
+  background: var(--sp-surface);
+  color: var(--sp-ink);
   border-radius: 20px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.07);
+  box-shadow: var(--sp-shadow);
   padding: 2.5rem 2rem;
-  border: 2px solid transparent;
+  border: 1px solid var(--sp-line);
 }
 
 /* ── Upload zone ────────────────────────────────────────────────── */
 .uploadZone {
-  border: 2px dashed #d1d5db;
+  border: 2px dashed var(--sp-line);
   border-radius: 10px;
   padding: 0.75rem 1rem;
   text-align: center;
   cursor: pointer;
   transition: border-color 0.2s, background-color 0.2s;
-  background: #fafafa;
+  background: var(--sp-canvas);
 }
 
 .uploadZone:hover {
   border-color: var(--sp-primary);
-  background: #f0fdf9;
+  background: var(--sp-primary-soft);
 }
 
 .uploadZoneDragging {
   border-color: var(--sp-primary);
-  background: #e6f7f5;
+  background: var(--sp-primary-soft);
 }
 
 .uploadZoneContent {
@@ -128,7 +129,7 @@
 /* ── Submit button ──────────────────────────────────────────────── */
 .btnSubmit {
   background: var(--sp-primary);
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   border: none;
   border-radius: 10px;
   padding: 12px 28px;
@@ -143,7 +144,7 @@
 }
 
 .btnSubmit:hover:not(:disabled) {
-  background: #0c5e58;
+  background: var(--sp-primary-dark);
   transform: translateY(-1px);
 }
 

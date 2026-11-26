@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { formatDate, requestJson, titleCase } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { Alert, Modal, ModalFooter, ModalHeader, ThSort, useTableSort } from './adminShared'
+import { Button } from '../../components/reusable'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -471,10 +472,9 @@ export default function AdminStaffManagementPage() {
           <h1>Staff Management</h1>
           <p>Create accounts, edit profile details, lock access, and update staff roles.</p>
         </div>
-        <button type="button" className="btn sp-btn-teal" onClick={() => setAddOpen(true)}>
-          <i className="bi bi-person-plus-fill me-2" />
+        <Button variant="primary" onClick={() => setAddOpen(true)} icon="bi-person-plus-fill" iconClassName="me-2">
           Add Staff
-        </button>
+        </Button>
       </header>
 
       <Alert message={alert.message} type={alert.type} />
@@ -693,26 +693,30 @@ export default function AdminStaffManagementPage() {
           <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
             <div style={{ height: '16px', marginBottom: '2px' }}>
               {hasActiveFilters && (
-                <button
-                  type="button"
-                  className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
                   onClick={resetFilters}
                   style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                  icon="bi-x-circle"
                 >
-                  <i className="bi bi-x-circle" />
                   Reset
-                </button>
+                </Button>
               )}
             </div>
-            <button
-              type="button"
-              className="btn btn-light border btn-sm w-100 d-flex align-items-center justify-content-center"
+            <Button
+              variant="light"
+              size="sm"
+              fullWidth
+              className="d-flex align-items-center justify-content-center"
               onClick={() => void loadStaff()}
               style={{ fontSize: '0.78rem', padding: '0.2rem 0.5rem', height: '32px' }}
+              icon="bi-arrow-clockwise"
+              iconClassName="me-1"
             >
-              <i className="bi bi-arrow-clockwise me-1" />
               Refresh
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -788,35 +792,41 @@ export default function AdminStaffManagementPage() {
                           </span>
                         ) : isSelf ? (
                           <div className="d-flex flex-column gap-1 align-items-end" style={{ width: '76px', marginLeft: 'auto' }}>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-light border w-100 d-flex align-items-center justify-content-center"
+                            <Button
+                              variant="light"
+                              size="sm"
+                              fullWidth
+                              className="d-flex align-items-center justify-content-center"
                               style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
                               onClick={() => navigate('/admin/profile')}
                               title="Go to your personal Profile settings"
+                              icon="bi-person-gear"
+                              iconClassName="me-1 text-primary"
                             >
-                              <i className="bi bi-person-gear me-1 text-primary" />
                               Profile
-                            </button>
+                            </Button>
                           </div>
                         ) : !isDeleted ? (
                           <div className="d-flex flex-column gap-1 align-items-end" style={{ width: '76px', marginLeft: 'auto' }}>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-light border w-100 d-flex align-items-center justify-content-center"
+                            <Button
+                              variant="light"
+                              size="sm"
+                              fullWidth
+                              className="d-flex align-items-center justify-content-center"
                               style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
                               onClick={() => setEditing(row)}
                               disabled={isOnline}
                               title={isOnline ? 'Cannot edit account details while staff member is actively online.' : 'Edit Profile & Role'}
+                              icon={isOnline ? 'bi-lock-fill' : 'bi-pencil-square'}
+                              iconClassName={isOnline ? 'me-1 text-muted' : 'me-1'}
                             >
-                              <i className={`bi ${isOnline ? 'bi-lock-fill me-1 text-muted' : 'bi-pencil-square me-1'}`} />
                               Edit
-                            </button>
-                            <button
-                              type="button"
-                              className={`btn btn-sm w-100 d-flex align-items-center justify-content-center ${
-                                isActive ? 'btn-outline-danger' : 'btn-outline-success'
-                              }`}
+                            </Button>
+                            <Button
+                              variant={isActive ? 'outline-danger' : 'outline-success'}
+                              size="sm"
+                              fullWidth
+                              className="d-flex align-items-center justify-content-center"
                               style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
                               onClick={() => {
                                 if (isActive) {
@@ -827,20 +837,24 @@ export default function AdminStaffManagementPage() {
                                 }
                               }}
                               title={isActive ? 'Lock Account' : 'Unlock Account'}
+                              icon={isActive ? 'bi-lock-fill' : 'bi-unlock-fill'}
+                              iconClassName="me-1"
                             >
-                              <i className={`bi ${isActive ? 'bi-lock-fill' : 'bi-unlock-fill'} me-1`} />
                               {isActive ? 'Lock' : 'Unlock'}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center justify-content-center"
+                            </Button>
+                            <Button
+                              variant="outline-secondary"
+                              size="sm"
+                              fullWidth
+                              className="d-flex align-items-center justify-content-center"
                               style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
                               onClick={() => { setRemoving(row); setRemoveReason('') }}
                               title="Remove Account"
+                              icon="bi-trash3"
+                              iconClassName="me-1 text-danger"
                             >
-                              <i className="bi bi-trash3 me-1 text-danger" />
                               Remove
-                            </button>
+                            </Button>
                           </div>
                         ) : (
                           <span className="text-muted small fst-italic" style={{ fontSize: '0.73rem' }}>
@@ -991,31 +1005,25 @@ export default function AdminStaffManagementPage() {
               </div>
             </div>
             <div className="modal-footer border-top px-4 py-3 d-flex justify-content-between">
-              <button
-                type="button"
-                className="btn btn-light border"
+              <Button
+                variant="light"
                 onClick={() => { setLocking(null); setLockReason('') }}
                 disabled={lockSubmitting}
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                className="btn btn-warning text-dark fw-semibold"
-                disabled={lockSubmitting || !lockReason.trim()}
+                variant="warning"
+                className="text-dark fw-semibold"
+                loading={lockSubmitting}
+                loadingText="Locking..."
+                disabled={!lockReason.trim()}
+                icon="bi-lock-fill"
+                iconClassName="me-1"
               >
-                {lockSubmitting ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
-                    Locking...
-                  </>
-                ) : (
-                  <>
-                    <i className="bi bi-lock-fill me-1" />
-                    Confirm & Lock Account
-                  </>
-                )}
-              </button>
+                Confirm & Lock Account
+              </Button>
             </div>
           </form>
         </Modal>
@@ -1066,31 +1074,24 @@ export default function AdminStaffManagementPage() {
               </div>
             </div>
             <div className="modal-footer border-top px-4 py-3 d-flex justify-content-between">
-              <button
-                type="button"
-                className="btn btn-light border"
+              <Button
+                variant="light"
                 onClick={() => { setRemoving(null); setRemoveReason('') }}
                 disabled={removeSubmitting}
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                className="btn btn-danger"
-                disabled={removeSubmitting || !removeReason.trim()}
+                variant="danger"
+                loading={removeSubmitting}
+                loadingText="Removing..."
+                disabled={!removeReason.trim()}
+                icon="bi-trash3-fill"
+                iconClassName="me-1"
               >
-                {removeSubmitting ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
-                    Removing...
-                  </>
-                ) : (
-                  <>
-                    <i className="bi bi-trash3-fill me-1" />
-                    Confirm Removal
-                  </>
-                )}
-              </button>
+                Confirm Removal
+              </Button>
             </div>
           </form>
         </Modal>

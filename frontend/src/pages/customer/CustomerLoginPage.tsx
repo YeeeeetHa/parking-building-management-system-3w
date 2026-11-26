@@ -5,6 +5,7 @@ import { setCustomerAuth, useCustomerAuth, type CustomerProfile } from '../../ho
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import SuccessOverlay from '../../components/SuccessOverlay'
+import { Button } from '../../components/reusable'
 import styles from './CustomerAuth.module.css'
 
 const GOOGLE_GSI_URL = 'https://accounts.google.com/gsi/client?hl=en'
@@ -321,13 +322,15 @@ export default function CustomerLoginPage() {
             </Link>
           </div>
 
-          <button type="submit" className="auth-btn-primary" disabled={loading || overlayShow}>
-            {loading ? (
-              <span className="auth-spinner" role="status" aria-label="Authenticating"></span>
-            ) : (
-              <span>Login</span>
-            )}
-          </button>
+          <Button
+            type="submit"
+            variant="auth"
+            loading={loading}
+            disabled={overlayShow}
+            loadingLabel="Authenticating"
+          >
+            <span>Login</span>
+          </Button>
         </form>
 
         <div className="auth-divider">or</div>

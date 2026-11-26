@@ -4,6 +4,8 @@
    password (minimum 6 characters, with confirmation).
    ───────────────────────────────────────────── */
 
+import { Button } from '../../../components/reusable';
+
 interface NewPasswordStepProps {
   loading: boolean;
   newPassword: string;
@@ -48,15 +50,17 @@ export default function NewPasswordStep({
           onKeyDown={e => e.key === 'Enter' && onSubmit()}
         />
       </div>
-      <button
-        className="btn w-100 fw-bold text-white d-flex justify-content-center align-items-center"
-        style={{ minHeight: '48px', background: 'var(--sp-primary)', borderRadius: '10px' }}
+      <Button
+        variant="primary"
+        fullWidth
+        className="fw-bold d-flex justify-content-center align-items-center"
+        style={{ minHeight: '48px', borderRadius: '10px' }}
         onClick={onSubmit}
-        disabled={loading}
+        loading={loading}
+        loadingText="Update password"
       >
-        {loading ? <span className="spinner-border spinner-border-sm me-2" /> : null}
         Update password
-      </button>
+      </Button>
     </div>
   );
 }

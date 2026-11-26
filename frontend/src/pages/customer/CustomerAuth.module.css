@@ -4,7 +4,7 @@
   align-items: center;
   justify-content: center;
   background:
-    linear-gradient(125deg, rgba(26, 26, 26, 0.88) 0%, rgba(26, 26, 26, 0.72) 48%, rgba(var(--sp-primary-rgb), 0.38) 100%),
+    linear-gradient(125deg, rgba(10, 28, 19, 0.88) 0%, rgba(15, 39, 27, 0.74) 48%, rgba(var(--sp-primary-rgb), 0.30) 100%),
     url('../../assets/parking-auth-background.png') center / cover no-repeat fixed;
   padding: 2.5rem 1rem;
   font-family: var(--sans);
@@ -15,14 +15,14 @@
 .authCard {
   width: 100%;
   max-width: 480px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
   border-radius: 24px;
   padding: 2.5rem 2.25rem;
-  box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--sp-shadow-lg);
   position: relative;
   z-index: 1;
-  color: #0f172a;
+  color: var(--sp-ink);
   animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -53,21 +53,21 @@
   box-shadow: 0 10px 20px -5px rgba(var(--sp-primary-rgb), 0.35);
   font-size: 1.8rem;
   font-weight: 800;
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   margin-bottom: 1rem;
 }
 
 .title {
   font-size: 1.75rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--sp-ink);
   margin: 0 0 0.4rem 0;
   letter-spacing: -0.02em;
 }
 
 .subtitle {
   font-size: 0.95rem;
-  color: #64748b;
+  color: var(--sp-muted);
   margin: 0;
 }
 
@@ -80,7 +80,7 @@
   display: block;
   font-size: 0.82rem;
   font-weight: 700;
-  color: #334155;
+  color: var(--sp-ink);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -95,7 +95,7 @@
 .inputIcon {
   position: absolute;
   left: 14px;
-  color: #94a3b8;
+  color: var(--sp-muted);
   font-size: 1.1rem;
   pointer-events: none;
   transition: color 0.2s ease;
@@ -103,24 +103,24 @@
 
 .inputField {
   width: 100%;
-  background: #f8fafc;
-  border: 1.5px solid #cbd5e1;
+  background: var(--sp-canvas);
+  border: 1.5px solid var(--sp-line);
   border-radius: 12px;
   padding: 0.85rem 1rem 0.85rem 2.8rem;
   font-size: 0.95rem;
-  color: #0f172a;
+  color: var(--sp-ink);
   outline: none;
   transition: all 0.2s ease;
 }
 
 .inputField::placeholder {
-  color: #94a3b8;
+  color: var(--sp-muted);
 }
 
 .inputField:focus {
   border-color: var(--sp-primary);
-  background: #ffffff;
-  box-shadow: 0 0 0 4px rgba(var(--sp-primary-rgb), 0.12);
+  background: var(--sp-surface);
+  box-shadow: 0 0 0 4px rgba(var(--sp-primary-rgb), 0.14);
 }
 
 .inputField:focus + .inputIcon {
@@ -180,7 +180,7 @@
   width: 100%;
   padding: 0.9rem;
   background: var(--sp-primary);
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   font-weight: 700;
   font-size: 1rem;
   border: none;
@@ -248,14 +248,14 @@
 .footerNav {
   margin-top: 2rem;
   padding-top: 1.5rem;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--sp-line);
   text-align: center;
   font-size: 0.9rem;
-  color: #64748b;
+  color: var(--sp-muted);
 }
 
 .navLink {
-  color: var(--sp-primary);
+  color: var(--sp-link);
   font-weight: 700;
   text-decoration: none;
   transition: color 0.2s;
@@ -271,7 +271,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #64748b;
+  color: var(--sp-muted);
   font-size: 0.85rem;
   text-decoration: none;
   margin-top: 1.2rem;
@@ -279,7 +279,7 @@
 }
 
 .backLink:hover {
-  color: #0f172a;
+  color: var(--sp-ink);
 }
 
 .loginSignup {
@@ -288,7 +288,7 @@
   justify-content: center;
   gap: 6px;
   margin-top: 1rem;
-  color: #64748b;
+  color: var(--sp-muted);
   font-size: 12px;
 }
 

@@ -1,65 +1,95 @@
-/* ── Bootstrap 5 ──────────────────────────────────────────────────────── */
-@import "bootstrap/dist/css/bootstrap.min.css";
-
-/* ── Bootstrap Icons ──────────────────────────────────────────────────── */
-@import "bootstrap-icons/font/bootstrap-icons.css";
+@layer theme, base, bootstrap, components, utilities;
 
 /* ── Google Fonts: Inter (Stripe / Linear ops UI) ─────────── */
 @import url("https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700&display=swap");
 
+/* ── Tailwind CSS v4 ───────────────────────────────────────────────────── */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+
+/* ── Bootstrap 5 ──────────────────────────────────────────────────────── */
+@import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
+
+/* ── Bootstrap Icons ──────────────────────────────────────────────────── */
+@import "bootstrap-icons/font/bootstrap-icons.css";
+
+/* ── Tailwind Utilities ───────────────────────────────────────────────── */
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-sp-primary: #4ADE80;
+  --color-sp-primary-dark: #22C55E;
+  --color-sp-primary-soft: #DCFCE7;
+  --color-sp-link: #15803D;
+  --color-sp-canvas: #F4FAF6;
+  --color-sp-surface: #FFFFFF;
+  --color-sp-ink: #10231B;
+  --color-sp-muted: #52685E;
+  --color-sp-line: #D4E8DC;
+}
+
 /* ============================================================
-   SmartParking Design Tokens — brass / limestone / asphalt
+   SmartParking Design Tokens — Light Green & Pure White (+ Dark)
    ============================================================ */
 :root {
-  --sp-primary: #C5A059;
-  --sp-primary-dark: #A8883E;
-  --sp-primary-soft: #EFE6D4;
-  --sp-primary-rgb: 197, 160, 89;
-  --sp-accent: #C5A059;
-  --sp-link: #8A6D32;
-  --sp-sky: #8A6D32;
-  --sp-ink: #1A1A1A;
-  --sp-muted: #6B645C;
-  --sp-line: #E4DDD3;
-  --sp-canvas: #F5F2ED;
-  --sp-surface: #FFFCFA;
+  color-scheme: light;
+  --sp-primary: #4ADE80;
+  --sp-primary-dark: #22C55E;
+  --sp-primary-soft: #DCFCE7;
+  --sp-primary-rgb: 74, 222, 128;
+  --sp-accent: #4ADE80;
+  --sp-link: #15803D;
+  --sp-sky: #15803D;
+  --sp-on-primary: #072114;
+  --sp-ink: #10231B;
+  --sp-muted: #52685E;
+  --sp-line: #D4E8DC;
+  --sp-canvas: #F4FAF6;
+  --sp-surface: #FFFFFF;
+  --sp-surface-soft: #ECF7F0;
+  --sp-hero-bg: #0D2418;
+  --sp-hero-ink: #FFFFFF;
+  --sp-hero-muted: rgba(236, 253, 245, 0.82);
+  --sp-footer-bg: #0E2318;
   --sp-danger: #dc2626;
   --sp-warning: #d97706;
   --sp-success: #15803d;
   --sp-radius-sm: 12px;
   --sp-radius: 18px;
   --sp-radius-lg: 26px;
-  --sp-shadow-sm: 0 2px 10px rgba(26, 26, 26, 0.05);
-  --sp-shadow: 0 12px 34px rgba(26, 26, 26, 0.08);
-  --sp-shadow-lg: 0 24px 60px rgba(26, 26, 26, 0.12);
+  --sp-shadow-sm: 0 2px 10px rgba(16, 35, 27, 0.05);
+  --sp-shadow: 0 12px 34px rgba(16, 35, 27, 0.08);
+  --sp-shadow-lg: 0 24px 60px rgba(16, 35, 27, 0.12);
   --sp-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sp-page-background:
-    linear-gradient(rgba(245, 242, 237, 0.88), rgba(245, 242, 237, 0.88)),
+    linear-gradient(rgba(246, 252, 248, 0.92), rgba(240, 250, 244, 0.92)),
     url("./assets/parking-auth-background.png");
 
   /* Bootstrap 5 primary remap */
-  --bs-primary: #C5A059;
-  --bs-primary-rgb: 197, 160, 89;
-  --bs-primary-bg-subtle: #EFE6D4;
-  --bs-primary-border-subtle: #E4DDD3;
-  --bs-primary-text-emphasis: #1A1A1A;
-  --bs-link-color: #8A6D32;
-  --bs-link-color-rgb: 138, 109, 50;
-  --bs-link-hover-color: #A8883E;
-  --bs-link-hover-color-rgb: 168, 136, 62;
-  --bs-body-color: #1A1A1A;
-  --bs-body-bg: #F5F2ED;
-  --bs-border-color: #E4DDD3;
-  --bs-tertiary-bg: #F5F2ED;
+  --bs-primary: #4ADE80;
+  --bs-primary-rgb: 74, 222, 128;
+  --bs-primary-bg-subtle: #DCFCE7;
+  --bs-primary-border-subtle: #BBF7D0;
+  --bs-primary-text-emphasis: #072114;
+  --bs-link-color: #15803D;
+  --bs-link-color-rgb: 21, 128, 61;
+  --bs-link-hover-color: #166534;
+  --bs-link-hover-color-rgb: 22, 101, 52;
+  --bs-body-color: #10231B;
+  --bs-body-bg: #F4FAF6;
+  --bs-border-color: #D4E8DC;
+  --bs-tertiary-bg: #ECF7F0;
   --bs-font-sans-serif: "Inter", ui-sans-serif, system-ui, sans-serif;
   --bs-body-font-family: var(--bs-font-sans-serif);
 
   /* Legacy variables still used by shared heading/code rules. */
-  --text: #6B645C;
-  --text-h: #1A1A1A;
-  --bg: #F5F2ED;
-  --border: #E4DDD3;
-  --code-bg: #EFE6D4;
+  --text: #52685E;
+  --text-h: #10231B;
+  --bg: #F4FAF6;
+  --border: #D4E8DC;
+  --code-bg: #DCFCE7;
 
   /* Typography — one family; hierarchy via size, weight, tracking */
   --sans: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -67,6 +97,58 @@
   --mono: ui-monospace, Consolas, monospace;
 }
 
+:root[data-theme="dark"],
+:root.dark {
+  color-scheme: dark;
+  --sp-primary: #4ADE80;
+  --sp-primary-dark: #22C55E;
+  --sp-primary-soft: rgba(74, 222, 128, 0.16);
+  --sp-primary-rgb: 74, 222, 128;
+  --sp-accent: #4ADE80;
+  --sp-link: #86EFAC;
+  --sp-sky: #86EFAC;
+  --sp-on-primary: #072114;
+  --sp-ink: #ECFDF5;
+  --sp-muted: #94B2A3;
+  --sp-line: #223A2E;
+  --sp-canvas: #0B1410;
+  --sp-surface: #122019;
+  --sp-surface-soft: #192C23;
+  --sp-hero-bg: #07120C;
+  --sp-hero-ink: #ECFDF5;
+  --sp-hero-muted: rgba(236, 253, 245, 0.8);
+  --sp-footer-bg: #07110C;
+  --sp-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.32);
+  --sp-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  --sp-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+  --sp-page-background:
+    linear-gradient(rgba(11, 20, 16, 0.93), rgba(14, 26, 20, 0.93)),
+    url("./assets/parking-auth-background.png");
+
+  --bs-primary: #4ADE80;
+  --bs-primary-rgb: 74, 222, 128;
+  --bs-primary-bg-subtle: rgba(74, 222, 128, 0.16);
+  --bs-primary-border-subtle: rgba(74, 222, 128, 0.32);
+  --bs-primary-text-emphasis: #86EFAC;
+  --bs-link-color: #86EFAC;
+  --bs-link-color-rgb: 134, 239, 172;
+  --bs-link-hover-color: #4ADE80;
+  --bs-link-hover-color-rgb: 74, 222, 128;
+  --bs-body-color: #ECFDF5;
+  --bs-body-bg: #0B1410;
+  --bs-border-color: #223A2E;
+  --bs-tertiary-bg: #192C23;
+  --bs-secondary-bg: #16261E;
+  --bs-card-bg: #122019;
+
+  --text: #94B2A3;
+  --text-h: #ECFDF5;
+  --bg: #0B1410;
+  --border: #223A2E;
+  --code-bg: rgba(74, 222, 128, 0.16);
+}
+
+@layer components {
 /* ============================================================
    Global Reset & Base Styles (ported from smartparking-theme.css)
    ============================================================ */
@@ -77,7 +159,6 @@
 }
 
 html {
-  color-scheme: light;
   scroll-behavior: smooth;
   overflow-y: scroll;
   scrollbar-gutter: stable;
@@ -97,6 +178,7 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 /* A single viewport-anchored canvas prevents the photo from being resized or
@@ -128,7 +210,7 @@ body::before {
 }
 
 body::selection {
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   background: var(--sp-primary-soft);
 }
 
@@ -138,7 +220,7 @@ body::selection {
 
 .bg-primary {
   background-color: var(--sp-primary) !important;
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
 }
 
 .bg-primary-subtle {
@@ -152,14 +234,14 @@ body::selection {
 
 .btn-teal,
 .sp-btn-teal {
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
   background: var(--sp-primary) !important;
   border-color: var(--sp-primary) !important;
 }
 
 .btn-teal:hover,
 .sp-btn-teal:hover {
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
   background: var(--sp-primary-dark) !important;
   border-color: var(--sp-primary-dark) !important;
 }
@@ -170,7 +252,7 @@ body::selection {
 .bg-primary.text-white,
 .badge.bg-primary.text-white,
 .text-white[style*="--sp-primary"] {
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
 }
 
 a {
@@ -213,19 +295,21 @@ textarea {
 
 :is(.form-control, .form-select, textarea, select,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])):hover:not(:disabled) {
-  border-color: #cfc6b8;
+  border-color: rgba(var(--sp-primary-rgb), 0.55);
 }
 
 :is(.form-control, .form-select, textarea, select,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])):focus {
   border-color: var(--sp-primary) !important;
-  background-color: #fff;
+  background-color: var(--sp-surface);
+  color: var(--sp-ink);
   box-shadow: 0 0 0 4px rgba(var(--sp-primary-rgb), 0.18) !important;
   outline: 0;
 }
 
 :is(input, textarea)::placeholder {
-  color: #9a9288;
+  color: var(--sp-muted);
+  opacity: 0.72;
 }
 
 label,
@@ -249,7 +333,7 @@ label,
 }
 
 :is(.btn-primary, .btn-login.solid, .cta-btn.primary, .btn-submit, button.primary) {
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
   border-color: var(--sp-primary) !important;
   background: var(--sp-primary) !important;
   box-shadow: 0 8px 18px rgba(var(--sp-primary-rgb), 0.28);
@@ -258,7 +342,7 @@ label,
 :is(.btn-primary, .btn-login.solid, .cta-btn.primary, .btn-submit, button.primary):hover:not(:disabled) {
   border-color: var(--sp-primary-dark) !important;
   background: var(--sp-primary-dark) !important;
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
   box-shadow: 0 11px 24px rgba(var(--sp-primary-rgb), 0.34);
 }
 
@@ -280,7 +364,7 @@ label,
 }
 
 .btn-outline-primary:hover {
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   border-color: var(--sp-primary);
   background: var(--sp-primary);
 }
@@ -289,7 +373,7 @@ label,
 .link-btn {
   color: var(--sp-ink);
   border-color: var(--sp-line);
-  background: rgba(255, 252, 250, 0.88);
+  background: var(--sp-surface);
 }
 
 .btn-outline-secondary:hover,
@@ -301,15 +385,18 @@ label,
 
 /* ── Cards & surfaces ──────────────────────────────────────────────── */
 :is(.card, .form-card, .panel, .bg-card-custom, .info-card, .email-card) {
-  border-color: rgba(228, 221, 211, 0.9);
+  border-color: var(--sp-line);
   border-radius: var(--sp-radius);
   background-color: var(--sp-surface);
-  box-shadow: 0 10px 32px rgba(26, 26, 26, 0.06);
+  color: var(--sp-ink);
+  box-shadow: var(--sp-shadow);
 }
 
 :is(.modal-content, .offcanvas) {
-  border: 1px solid rgba(228, 221, 211, 0.95);
+  border: 1px solid var(--sp-line);
   border-radius: var(--sp-radius-lg);
+  background-color: var(--sp-surface);
+  color: var(--sp-ink);
   box-shadow: var(--sp-shadow-lg);
 }
 
@@ -321,7 +408,7 @@ label,
 .alert {
   border-width: 1px;
   border-radius: 12px;
-  box-shadow: 0 4px 14px rgba(26, 26, 26, 0.04);
+  box-shadow: 0 4px 14px rgba(16, 35, 27, 0.04);
 }
 
 .badge,
@@ -332,9 +419,9 @@ label,
 
 /* ── Navigation ────────────────────────────────────────────────────── */
 :is(.navbar, .navbar-smart, .topbar, .top-bar) {
-  border-bottom-color: rgba(228, 221, 211, 0.9);
-  background-color: rgba(255, 252, 250, 0.92);
-  box-shadow: 0 4px 18px rgba(26, 26, 26, 0.04);
+  border-bottom-color: var(--sp-line);
+  background-color: color-mix(in srgb, var(--sp-surface) 92%, transparent);
+  box-shadow: var(--sp-shadow-sm);
   backdrop-filter: blur(16px) saturate(145%);
   -webkit-backdrop-filter: blur(16px) saturate(145%);
 }
@@ -342,7 +429,7 @@ label,
 .brand-icon,
 .logo-icon {
   border-radius: 4px !important;
-  color: var(--sp-ink) !important;
+  color: var(--sp-on-primary) !important;
   background: var(--sp-primary) !important;
   box-shadow: 0 8px 18px rgba(var(--sp-primary-rgb), 0.28);
 }
@@ -425,7 +512,7 @@ code {
   isolation: isolate;
   overflow: hidden;
   background:
-    linear-gradient(125deg, rgba(26, 26, 26, 0.88) 0%, rgba(26, 26, 26, 0.72) 48%, rgba(197, 160, 89, 0.38) 100%),
+    linear-gradient(125deg, rgba(10, 28, 19, 0.88) 0%, rgba(15, 39, 27, 0.74) 48%, rgba(var(--sp-primary-rgb), 0.30) 100%),
     url("./assets/parking-auth-background.png") center / cover no-repeat fixed;
   display: flex;
   align-items: center;
@@ -434,15 +521,16 @@ code {
 }
 
 .auth-card {
-  background: rgba(255, 252, 250, 0.96);
-  border: 1px solid rgba(228, 221, 211, 0.9);
+  background: color-mix(in srgb, var(--sp-surface) 96%, transparent);
+  border: 1px solid var(--sp-line);
   border-radius: 24px;
-  box-shadow: 0 30px 80px rgba(26, 26, 26, 0.32);
+  box-shadow: 0 30px 80px rgba(8, 24, 16, 0.32);
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
   padding: 2.25rem 2rem;
   width: 100%;
   max-width: 420px;
+  color: var(--sp-ink);
   animation: fadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -473,7 +561,7 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   font-size: 22px;
   font-weight: 700;
   font-family: var(--heading);
@@ -503,7 +591,7 @@ code {
 
 .auth-step-sub {
   font-size: 13px;
-  color: #6b7280;
+  color: var(--sp-muted);
   margin-bottom: 1.5rem;
   line-height: 1.5;
 }
@@ -520,7 +608,7 @@ code {
   width: 28px;
   height: 4px;
   border-radius: 99px;
-  background: #e5e7eb;
+  background: var(--sp-line);
   transition: background 0.3s;
 }
 
@@ -560,7 +648,7 @@ code {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #4b5563;
+  color: var(--sp-muted);
   margin-bottom: 6px;
 }
 
@@ -573,7 +661,7 @@ code {
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #9ca3af;
+  color: var(--sp-muted);
   pointer-events: none;
   display: flex;
 }
@@ -594,7 +682,7 @@ code {
 
 .auth-input:focus {
   border-color: var(--sp-primary);
-  background: #fff;
+  background: var(--sp-surface);
   box-shadow: 0 0 0 3px rgba(var(--sp-primary-rgb), 0.18);
 }
 
@@ -610,7 +698,7 @@ code {
   background: none;
   border: none;
   cursor: pointer;
-  color: #9ca3af;
+  color: var(--sp-muted);
   display: flex;
   padding: 4px;
   border-radius: 4px;
@@ -618,7 +706,7 @@ code {
 }
 
 .auth-toggle-pass:hover {
-  color: #4b5563;
+  color: var(--sp-ink);
 }
 
 .auth-err-msg {
@@ -643,7 +731,7 @@ code {
   gap: 7px;
   cursor: pointer;
   font-size: 13px;
-  color: #4b5563;
+  color: var(--sp-muted);
   user-select: none;
 }
 
@@ -662,7 +750,7 @@ code {
   width: 100%;
   height: 48px;
   background: var(--sp-primary);
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   border: none;
   border-radius: 12px;
   font-size: 15px;
@@ -708,8 +796,8 @@ code {
 .auth-spinner {
   width: 18px;
   height: 18px;
-  border: 2.5px solid rgba(26, 26, 26, 0.22);
-  border-top-color: var(--sp-ink);
+  border: 2.5px solid rgba(7, 33, 20, 0.22);
+  border-top-color: var(--sp-on-primary);
   border-radius: 50%;
   animation: spin 0.65s linear infinite;
 }
@@ -726,7 +814,7 @@ code {
   gap: 10px;
   margin: 1.25rem 0;
   font-size: 12px;
-  color: #d1d5db;
+  color: var(--sp-muted);
 }
 
 .auth-divider::before,
@@ -734,13 +822,13 @@ code {
   content: "";
   flex: 1;
   height: 1px;
-  background: #e5e7eb;
+  background: var(--sp-line);
 }
 
 .auth-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--sp-surface) 92%, transparent);
   backdrop-filter: blur(4px);
   display: flex;
   flex-direction: column;
@@ -753,8 +841,8 @@ code {
 .auth-overlay-check {
   width: 56px;
   height: 56px;
-  background: #ecfdf5;
-  border: 2px solid #6ee7b7;
+  background: var(--sp-primary-soft);
+  border: 2px solid var(--sp-primary);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -797,7 +885,7 @@ code {
 
 .otp-box:focus {
   border-color: var(--sp-primary);
-  background: #fff;
+  background: var(--sp-surface);
   box-shadow: 0 0 0 3px rgba(var(--sp-primary-rgb), 0.18);
 }
 
@@ -818,7 +906,7 @@ code {
 
 .strength-bar-bg {
   height: 4px;
-  background: #f3f4f6;
+  background: var(--sp-line);
   border-radius: 99px;
   overflow: hidden;
 }
@@ -893,8 +981,8 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  border-bottom: 1px solid rgba(228, 221, 211, 0.9);
-  background: rgba(255, 252, 250, 0.94);
+  border-bottom: 1px solid var(--sp-line);
+  background: color-mix(in srgb, var(--sp-surface) 94%, transparent);
   backdrop-filter: blur(14px);
 }
 
@@ -912,7 +1000,7 @@ code {
   display: grid;
   place-items: center;
   border-radius: 4px;
-  color: var(--sp-ink);
+  color: var(--sp-on-primary);
   font-weight: 700;
   background: var(--sp-primary);
   box-shadow: 0 8px 18px rgba(var(--sp-primary-rgb), 0.28);
@@ -995,10 +1083,10 @@ code {
 
 .legal-toc,
 .legal-document {
-  border: 1px solid rgba(228, 221, 211, 0.95);
+  border: 1px solid var(--sp-line);
   border-radius: 18px;
   background: var(--sp-surface);
-  box-shadow: 0 12px 34px rgba(26, 26, 26, 0.06);
+  box-shadow: var(--sp-shadow);
 }
 
 .legal-toc {
@@ -1081,8 +1169,8 @@ code {
 
 .legal-footer {
   padding: 1.7rem 1.25rem;
-  color: rgba(255, 252, 250, 0.58);
-  background: var(--sp-ink);
+  color: rgba(236, 253, 245, 0.65);
+  background: var(--sp-footer-bg);
   text-align: center;
   font-size: 0.82rem;
 }
@@ -1189,4 +1277,120 @@ code {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ── Dark Mode Compatibility Overrides for Bootstrap Utilities & Surfaces ── */
+:root[data-theme="dark"] .bg-white,
+:root.dark .bg-white {
+  background-color: var(--sp-surface) !important;
+  color: var(--sp-ink);
+}
+
+:root[data-theme="dark"] .bg-light,
+:root.dark .bg-light {
+  background-color: var(--sp-surface-soft) !important;
+  color: var(--sp-ink);
+}
+
+:root[data-theme="dark"] .text-dark,
+:root.dark .text-dark {
+  color: var(--sp-ink) !important;
+}
+
+:root[data-theme="dark"] .text-secondary,
+:root.dark .text-secondary {
+  color: var(--sp-muted) !important;
+}
+
+:root[data-theme="dark"] .border,
+:root.dark .border,
+:root[data-theme="dark"] .border-top,
+:root.dark .border-top,
+:root[data-theme="dark"] .border-bottom,
+:root.dark .border-bottom {
+  border-color: var(--sp-line) !important;
+}
+
+:root[data-theme="dark"] .table,
+:root.dark .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--sp-ink);
+  --bs-table-hover-bg: rgba(var(--sp-primary-rgb), 0.08);
+  --bs-table-hover-color: var(--sp-ink);
+  --bs-table-border-color: var(--sp-line);
+}
+
+:root[data-theme="dark"] .table-light,
+:root.dark .table-light {
+  --bs-table-bg: var(--sp-surface-soft);
+  --bs-table-color: var(--sp-ink);
+  --bs-table-border-color: var(--sp-line);
+}
+
+:root[data-theme="dark"] .card,
+:root.dark .card,
+:root[data-theme="dark"] .card-header,
+:root.dark .card-header,
+:root[data-theme="dark"] .card-footer,
+:root.dark .card-footer {
+  background-color: var(--sp-surface);
+  border-color: var(--sp-line);
+  color: var(--sp-ink);
+}
+
+:root[data-theme="dark"] .input-group-text,
+:root.dark .input-group-text {
+  background-color: var(--sp-surface-soft) !important;
+  border-color: var(--sp-line) !important;
+  color: var(--sp-muted) !important;
+}
+
+:root[data-theme="dark"] :is(.form-control, .form-select, textarea, select):focus,
+:root.dark :is(.form-control, .form-select, textarea, select):focus {
+  background-color: var(--sp-surface) !important;
+  color: var(--sp-ink) !important;
+}
+
+:root[data-theme="dark"] .btn-light,
+:root.dark .btn-light {
+  background-color: var(--sp-surface-soft) !important;
+  border-color: var(--sp-line) !important;
+  color: var(--sp-ink) !important;
+}
+
+:root[data-theme="dark"] .btn-outline-secondary,
+:root.dark .btn-outline-secondary {
+  color: var(--sp-ink);
+  border-color: var(--sp-line);
+  background: var(--sp-surface-soft);
+}
+
+:root[data-theme="dark"] .sp-modal,
+:root.dark .sp-modal,
+:root[data-theme="dark"] .sp-account-popover,
+:root.dark .sp-account-popover {
+  background: var(--sp-surface);
+  border-color: var(--sp-line);
+  color: var(--sp-ink);
+}
+
+:root[data-theme="dark"] .sp-subtabs,
+:root.dark .sp-subtabs {
+  background: var(--sp-surface-soft);
+  border-color: var(--sp-line);
+}
+
+:root[data-theme="dark"] .auth-alert-error,
+:root.dark .auth-alert-error {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .auth-alert-success,
+:root.dark .auth-alert-success {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #86efac;
+}
 }

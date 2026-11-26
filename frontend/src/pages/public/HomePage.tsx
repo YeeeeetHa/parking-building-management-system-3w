@@ -5,6 +5,7 @@ import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import { pageEase } from '../../motion/presets'
+import { ThemeSwitcher } from '../../components/reusable'
 import styles from './HomePage.module.css'
 
 /* ── Constants ──────────────────────────────────────────────────── */
@@ -334,6 +335,7 @@ export default function HomePage() {
         </LayoutGroup>
 
         <div className={styles.navRight}>
+          <ThemeSwitcher tone="dark-bar" compact />
           {isCustomerAuthenticated && customer ? (
             <>
               <Link to="/customer/dashboard" className={`${styles.btnLogin} ${styles.btnSolid}`}>

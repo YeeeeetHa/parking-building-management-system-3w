@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
+import { Button } from '../../components/reusable'
 
 /* ── Component ───────────────────────── */
 export default function ResetPasswordPage() {
@@ -295,10 +296,9 @@ export default function ResetPasswordPage() {
             {confirmError && <div className="auth-err-msg"><span>{confirmError}</span></div>}
           </div>
 
-          <button type="submit" className="auth-btn-primary mt-4" disabled={loading}>
-            {!loading && <span>Reset Password</span>}
-            {loading && <span className="auth-spinner" aria-hidden="true" />}
-          </button>
+          <Button type="submit" variant="auth" className="mt-4" loading={loading}>
+            <span>Reset Password</span>
+          </Button>
 
           <div className="d-flex justify-content-center mt-4">
             <Link to="/login" className="legal-back-link">

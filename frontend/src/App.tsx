@@ -4,6 +4,8 @@ import ProtectedRoute from './components/ProtectedRoute'
 import PublicOnlyRoute from './components/PublicOnlyRoute'
 import PageTransition from './components/PageTransition'
 import ErrorBoundary from './components/ErrorBoundary'
+import ThemeProvider from './context/ThemeContext'
+import { ThemeSwitcher } from './components/reusable'
 import { AdminLayout } from './pages/admin/adminShared'
 
 /* ── Page Component Imports ───────────────────────── */
@@ -87,6 +89,27 @@ function PageTitle() {
   return null
 }
 
+const STANDALONE_THEME_ROUTES = new Set([
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/customer/login',
+  '/customer/register',
+  '/access-denied',
+])
+
+function FloatingThemeSwitcher() {
+  const { pathname } = useLocation()
+  if (!STANDALONE_THEME_ROUTES.has(pathname)) return null
+
+  return (
+    <div className="fixed top-4 right-4 z-[1100]">
+      <ThemeSwitcher />
+    </div>
+  )
+}
+
 function App() {
   const routerBasename = window.location.pathname === '/Parking_Slot'
     || window.location.pathname.startsWith('/Parking_Slot/')
@@ -95,13 +118,16 @@ function App() {
 
   /* ── Render ───────────────────────── */
   return (
-    <ErrorBoundary>
-      {/* Wraps the main layout inside the browser history manager */}
-      <BrowserRouter basename={routerBasename}>
-        <PageTitle />
-        <AppRoutes />
-      </BrowserRouter>
-    </ErrorBoundary>
+    <ThemeProvider>
+      <ErrorBoundary>
+        {/* Wraps the main layout inside the browser history manager */}
+        <BrowserRouter basename={routerBasename}>
+          <PageTitle />
+          <FloatingThemeSwitcher />
+          <AppRoutes />
+        </BrowserRouter>
+      </ErrorBoundary>
+    </ThemeProvider>
   )
 }
 

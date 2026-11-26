@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { clearAuth, requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
+import { Button } from '../../components/reusable'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
 
@@ -282,14 +283,14 @@ export default function ProfilePage() {
               />
             </div>
             <div className="col-md-2 d-grid">
-              <button
-                className="btn btn-teal text-white fw-bold"
-                style={{ backgroundColor: 'var(--sp-primary)', border: 'none' }}
+              <Button
+                variant="primary"
+                className="fw-bold"
                 onClick={handleSaveContact}
                 disabled={savingContact}
               >
                 {savingContact ? 'Saving...' : 'Save Changes'}
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -339,22 +340,23 @@ export default function ProfilePage() {
               />
             </div>
             <div className="col-12 col-md-3 d-grid gap-2 mt-3">
-              <button
-                className="btn btn-teal text-white fw-bold"
-                style={{ backgroundColor: 'var(--sp-primary)', border: 'none' }}
+              <Button
+                variant="primary"
+                className="fw-bold"
                 onClick={handleChangePassword}
                 disabled={savingPassword}
               >
                 {savingPassword ? 'Changing...' : 'Change Password'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline-danger fw-semibold"
+              </Button>
+              <Button
+                variant="outline-danger"
+                className="fw-semibold"
                 onClick={() => void handleLogout()}
+                icon="bi-box-arrow-right"
+                iconClassName="me-2"
               >
-                <i className="bi bi-box-arrow-right me-2" />
                 Log out
-              </button>
+              </Button>
             </div>
           </div>
 
