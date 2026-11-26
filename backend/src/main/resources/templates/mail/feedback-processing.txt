@@ -1,0 +1,9 @@
+Hello [(${name})],
+
+We have received your feedback #[(${id})] and our team is now working on it.
+
+We will get back to you with the outcome as soon as possible.
+
+Thank you for helping us improve SmartParking.
+
+SmartParking

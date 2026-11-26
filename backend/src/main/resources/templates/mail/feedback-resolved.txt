@@ -1,0 +1,10 @@
+Hello [(${name})],
+
+[(${intro})]
+
+Our reply:
+[(${reply})]
+
+Please keep sending us feedback - every suggestion helps us serve you better.
+
+SmartParking

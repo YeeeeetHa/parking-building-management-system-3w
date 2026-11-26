@@ -1,0 +1,13 @@
+Hello [(${name})],
+
+Thank you for your feedback #[(${id})]. We have received it and our team will review it shortly.
+
+Your submitted information:
+- Feedback type: [(${type})]
+- Message: [(${content})][(${attachmentsText})]
+
+We will get back to you after our team reviews your feedback.
+
+Thank you for helping us improve SmartParking.
+
+SmartParking

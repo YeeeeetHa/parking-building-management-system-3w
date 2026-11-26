@@ -1,0 +1,3 @@
+ALTER TABLE staff DROP CONSTRAINT IF EXISTS CK_staff_status;
+ALTER TABLE staff ADD CONSTRAINT CK_staff_status
+    CHECK (status IN ('ACTIVE', 'INACTIVE', 'LOCKED', 'DELETED'));
