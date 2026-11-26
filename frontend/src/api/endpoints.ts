@@ -23,8 +23,6 @@ export const ENDPOINTS = {
       forgotPassword: '/api/v1/auth/customer/forgot-password',
       verifyOtp: '/api/v1/auth/customer/verify-otp',
       resetPassword: '/api/v1/auth/customer/reset-password',
-      logout: '/api/v1/auth/customer/logout',
-      me: '/api/v1/auth/customer/me',
     },
   },
   public: {
@@ -38,8 +36,6 @@ export const ENDPOINTS = {
     password: '/api/v1/customer/password',
     feedback: '/api/v1/customer/feedback',
     notifications: '/api/v1/customer/notifications',
-    markNotificationRead: (id: string | number) => `/api/v1/customer/notifications/${enc(id)}/read`,
-    markAllNotificationsRead: '/api/v1/customer/notifications/read-all',
   },
   me: {
     profile: '/api/v1/me/profile',
@@ -70,16 +66,10 @@ export const ENDPOINTS = {
     root: '/api/v1/staff',
     byId: (id: string | number) => `/api/v1/staff/${enc(id)}`,
     lock: (id: string | number) => `/api/v1/staff/${enc(id)}/lock`,
-    role: (id: string | number) => `/api/v1/staff/${enc(id)}/role`,
   },
   systemConfig: '/api/v1/system-config',
   dashboard: {
     staff: '/api/v1/dashboard/staff',
   },
-  reports: {
-    root: '/api/v1/reports',
-    filters: '/api/v1/reports/filters',
-  },
   auditLogs: '/api/v1/audit-logs',
-  notifications: '/api/v1/notifications',
 } as const

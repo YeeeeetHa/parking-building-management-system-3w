@@ -2,7 +2,7 @@ import type { Transition, Variants } from 'framer-motion'
 
 export const pageEase: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
-export const pageTransition: Transition = {
+const pageTransition: Transition = {
   duration: 0.28,
   ease: pageEase,
 }
@@ -59,21 +59,6 @@ export function modalPanelVariants(reduceMotion: boolean): Variants {
   }
 }
 
-export function toastSlideVariants(reduceMotion: boolean): Variants {
-  if (reduceMotion) {
-    return {
-      initial: { opacity: 1, x: 0 },
-      animate: { opacity: 1, x: 0, transition: { duration: 0 } },
-      exit: { opacity: 1, x: 0, transition: { duration: 0 } },
-    }
-  }
-  return {
-    initial: { opacity: 0, x: 24 },
-    animate: { opacity: 1, x: 0, transition: pageTransition },
-    exit: { opacity: 0, x: 16, transition: { duration: 0.18, ease: pageEase } },
-  }
-}
-
 export function overlayVariants(reduceMotion: boolean): Variants {
   if (reduceMotion) {
     return {
@@ -96,24 +81,5 @@ export function checkmarkVariants(reduceMotion: boolean): Variants {
   return {
     initial: { scale: 0.72, opacity: 0 },
     animate: { scale: 1, opacity: 1, transition: { duration: 0.32, ease: pageEase } },
-  }
-}
-
-export function stepVariants(reduceMotion: boolean): Variants {
-  if (reduceMotion) {
-    return {
-      initial: { opacity: 1, x: 0 },
-      animate: { opacity: 1, x: 0, transition: { duration: 0 } },
-      exit: { opacity: 1, x: 0, transition: { duration: 0 } },
-    }
-  }
-  return {
-    initial: (direction: number) => ({ opacity: 0, x: direction * 12 }),
-    animate: { opacity: 1, x: 0, transition: pageTransition },
-    exit: (direction: number) => ({
-      opacity: 0,
-      x: direction * -12,
-      transition: { duration: 0.2, ease: pageEase },
-    }),
   }
 }

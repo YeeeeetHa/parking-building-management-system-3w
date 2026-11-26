@@ -42,7 +42,7 @@ export function clearAuth() {
  * Silently refreshes the session token via the backend refresh endpoint.
  * Returns the new token on success, or null if refresh failed.
  */
-export async function refreshAuthToken(): Promise<string | null> {
+async function refreshAuthToken(): Promise<string | null> {
   try {
     const res = await fetch(apiUrl(ENDPOINTS.auth.staff.refresh), {
       method: 'POST',
@@ -92,7 +92,7 @@ export function apiUrl(path: string) {
   return `${context}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-export class ApiError extends Error {
+class ApiError extends Error {
   data: any;
   constructor(message: string, data: any) {
     super(message);

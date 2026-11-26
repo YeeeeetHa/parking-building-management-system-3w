@@ -10,12 +10,6 @@
   overflow: hidden;
 }
 
-.paymentRequestModal {
-  width: min(900px, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  overflow: hidden;
-}
-
 .pageHeaderActions {
   display: flex;
   flex-wrap: wrap;
@@ -81,18 +75,6 @@
   color: var(--sp-on-primary);
   border-color: var(--sp-primary);
   background: var(--sp-primary);
-}
-
-.rowActionPayment {
-  color: #18794e;
-  border: 1px solid #9fd8be;
-  background: #f2fbf6;
-}
-
-.rowActionPayment:hover:not(:disabled) {
-  color: #0f5132;
-  border-color: #68bd93;
-  background: #e3f6eb;
 }
 
 .rowActionEdit {
@@ -284,42 +266,6 @@
     grid-template-columns: 1fr;
     padding: 0.9rem 1.2rem 1.2rem;
   }
-}
-
-.paymentRequestLayout {
-  display: grid;
-  gap: 1rem;
-}
-
-.bankInstructionGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 190px;
-  align-items: center;
-  gap: 1rem;
-}
-
-.paymentQr {
-  display: flex;
-  min-height: 180px;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 0.35rem;
-  color: #64748b;
-}
-
-.paymentQr img {
-  width: 170px;
-  height: 170px;
-  padding: 6px;
-  border: 1px solid #dbe3ed;
-  border-radius: 12px;
-  background: #fff;
-}
-
-.paymentQr small {
-  font-size: 0.72rem;
-  font-weight: 700;
 }
 
 .detailsModal > div:nth-child(2) {
@@ -575,15 +521,6 @@
   .detailsModal {
     width: calc(100vw - 1rem);
     max-height: calc(100dvh - 1rem);
-  }
-
-  .paymentRequestModal {
-    width: calc(100vw - 1rem);
-    max-height: calc(100dvh - 1rem);
-  }
-
-  .bankInstructionGrid {
-    grid-template-columns: 1fr;
   }
 
   .detailGrid {

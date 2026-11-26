@@ -119,34 +119,3 @@ export function clearAuth(): void {
   sessionStorage.removeItem('access_token');
   sessionStorage.removeItem('sp_session');
 }
-
-/* ── Access Control ───────────────────────── */
-
-/**
- * Validates whether the currently active user possesses adequate role-based
- * privileges to render or interact with a requested application component.
- *
- * @param userRole - the current user's role string
- * @param featureKey - identifier pointing to a matrix requirement map
- * @returns boolean indication granting or denying system access
- */
-export function canAccess(userRole: StaffRole | null, featureKey: string): boolean {
-  if (!userRole) return false;
-
-  // Static permission mapping matrix linking feature flags to required user tier definitions
-  // Matches internal documentation mapping logic overriding where backend enforcement presides
-  const permissions: Record<string, StaffRole[]> = {
-    admin_dashboard:       ['manager'],
-    staff_dashboard:       ['admin', 'manager', 'staff', 'attendant'],
-    feedback_view:         ['admin', 'manager'],
-    feedback_update:       ['admin', 'manager'],
-    system_config:         ['admin'],
-    staff_management:      ['admin'],
-    audit_log:             ['admin'],
-    customer_management:   ['admin', 'manager', 'staff'],
-    security_setting:      ['admin'],
-  };
-
-  const allowed = permissions[featureKey];
-  return allowed ? allowed.includes(userRole) : false;
-}

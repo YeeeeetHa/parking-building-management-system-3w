@@ -12,7 +12,6 @@ import {
   modalBackdropVariants,
   modalPanelVariants,
   pageVariants,
-  toastSlideVariants,
 } from '../../motion/presets'
 
 const navItems = [
@@ -228,34 +227,6 @@ export function Alert({ message, type = 'danger', onClose }: { message: string; 
       )}
     </div>
   ) : null
-}
-
-/** Floating toast notification — always visible regardless of scroll position. */
-export function Toast({ message, type = 'success' }: { message: string; type?: 'success' | 'danger' }) {
-  const reduceMotion = useReducedMotion() === true
-  const colors = type === 'danger'
-    ? { bg: '#fef2f2', border: '#fecaca', text: '#991b1b' }
-    : { bg: '#f0fdf4', border: '#86efac', text: '#166534' }
-  return createPortal(
-    <AnimatePresence>
-      {message ? (
-        <motion.div
-          key={`${type}:${message}`}
-          className="sp-toast sp-toast-js"
-          role="status"
-          variants={toastSlideVariants(reduceMotion)}
-          initial="initial"
-          animate="animate"
-          exit={reduceMotion ? undefined : 'exit'}
-          style={{ background: colors.bg, borderColor: colors.border, color: colors.text }}
-        >
-          <i className={`bi bi-${type === 'danger' ? 'exclamation-triangle' : 'check-circle'} me-2`}></i>
-          {message}
-        </motion.div>
-      ) : null}
-    </AnimatePresence>,
-    document.body,
-  )
 }
 
 /** Centered modal popup with a message, icon, and close button. */
@@ -491,7 +462,7 @@ export function AttachmentLightbox({ fileName, filePath, fileType, onClose }: {
 /* ── Universal Table Sorting Helpers ────────────────────────── */
 
 import { useTableSort } from '../../hooks/useTableSort'
-export { useTableSort, type SortDirection }
+export { useTableSort }
 
 export function ThSort({
   label,

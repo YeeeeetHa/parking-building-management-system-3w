@@ -152,22 +152,6 @@
   gap: 4px;
 }
 
-.rememberRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
-  font-size: 0.88rem;
-  color: #475569;
-}
-
-.checkboxWrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-
 .checkbox {
   width: 18px;
   height: 18px;
@@ -229,20 +213,6 @@
 
 .divider span {
   padding: 0 12px;
-}
-
-.googleContainer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.googleBtnWrap {
-  min-height: 44px;
-  width: 100%;
-  display: flex;
-  justify-content: center;
 }
 
 .footerNav {

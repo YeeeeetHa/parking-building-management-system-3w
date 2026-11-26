@@ -4,12 +4,7 @@ export type AnalyticsFilters = {
   allTimes: boolean
 }
 
-export type MetricRow = {
-  label: string
-  count: number
-}
-
-export function localDate(date: Date) {
+function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
     date.getDate(),
   ).padStart(2, '0')}`
@@ -34,23 +29,4 @@ export function analyticsQuery(filters: AnalyticsFilters) {
     if (value) query.set(key, String(value))
   })
   return query.toString()
-}
-
-export function numberValue(value: unknown) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
-  return Number.parseFloat(String(value ?? '').replace(/[^0-9.-]+/g, '')) || 0
-}
-
-export function formatDurationMinutes(value: unknown) {
-  const minutes = Math.max(0, Math.round(numberValue(value)))
-  const hours = Math.floor(minutes / 60)
-  const remainingMinutes = minutes % 60
-  if (!hours) return `${remainingMinutes} min`
-  return remainingMinutes ? `${hours}h ${remainingMinutes}m` : `${hours}h`
-}
-
-export function csvCell(value: unknown) {
-  let text = String(value ?? '')
-  if (/^[=+@-]/.test(text)) text = `'${text}`
-  return `"${text.replace(/"/g, '""')}"`
 }

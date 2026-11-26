@@ -363,8 +363,6 @@
 
 /* ── INTRO / ABOUT ───────────────────────────────────────────── */
 .introSection,
-.pricingSection,
-.statsSection,
 .solutionsSection,
 .contactSection {
   scroll-margin-top: 68px;
@@ -390,170 +388,6 @@
   color: var(--sp-muted);
   line-height: 1.8;
   margin-bottom: 0.6rem;
-}
-
-/* ── STATS / PARKING STATUS ──────────────────────────────────── */
-.statsSection {
-  padding: 3rem 0;
-  background: var(--sp-canvas);
-}
-
-.statCard {
-  background: var(--sp-surface);
-  border: 1px solid var(--sp-line);
-  border-radius: 16px;
-  padding: 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: relative;
-  overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(26, 26, 26, 0.04);
-  transition: transform 0.15s, box-shadow 0.15s;
-}
-
-.statCard:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.07);
-}
-
-.statCard::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 16px 16px 0 0;
-}
-
-.scGreen::before {
-  background: #22c55e;
-}
-
-.scRed::before {
-  background: #ef4444;
-}
-
-.scAmber::before {
-  background: #f59e0b;
-}
-
-.statIconBox {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  flex-shrink: 0;
-}
-
-/* ── ZONE CARDS ──────────────────────────────────────────────── */
-.zonePanel {
-  padding: 1.75rem;
-  border: 1px solid var(--sp-line);
-  border-radius: 20px;
-  background: var(--sp-surface);
-  box-shadow: 0 12px 32px rgba(26, 26, 26, 0.06);
-}
-
-.zoneGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 1rem;
-  align-items: stretch;
-}
-
-.zoneGridMsg {
-  grid-column: 1 / -1;
-  padding: 1rem;
-  text-align: center;
-  color: var(--sp-muted);
-}
-
-.zoneCard {
-  background: var(--sp-canvas);
-  border: 1px solid var(--sp-line);
-  border-radius: 14px;
-  padding: 1.25rem;
-  height: 100%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-/* ── PRICING ─────────────────────────────────────────────────── */
-.pricingSection {
-  padding: 80px 0;
-  background: transparent;
-}
-
-.pricingCard {
-  position: relative;
-  height: 100%;
-  padding: 2rem;
-  text-align: center;
-  border: 1px solid var(--sp-line);
-  border-radius: 20px;
-  background: var(--sp-surface);
-  box-shadow: 0 8px 24px rgba(26, 26, 26, 0.055);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.pricingCard:hover {
-  transform: translateY(-4px);
-  border-color: rgba(var(--sp-primary-rgb), 0.35);
-  box-shadow: 0 16px 34px rgba(26, 26, 26, 0.1);
-}
-
-.pricingCardFeatured {
-  border: 2px solid var(--sp-primary);
-}
-
-.popularBadge {
-  position: absolute;
-  top: -13px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--sp-primary);
-  color: var(--sp-on-primary);
-  padding: 2px 12px;
-  border-radius: 20px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--heading);
-}
-
-.pricingSelectBtn {
-  padding: 0.68rem 1rem;
-  border: 1.5px solid var(--sp-ink);
-  border-radius: 10px;
-  color: var(--sp-ink);
-  background: var(--sp-surface);
-  font-weight: 700;
-  text-decoration: none;
-  display: inline-block;
-  width: 100%;
-  transition: all 0.15s;
-}
-
-.pricingSelectBtn:hover {
-  color: var(--sp-canvas);
-  background: var(--sp-ink);
-}
-
-.pricingSelectBtnFeatured {
-  color: var(--sp-on-primary);
-  border-color: var(--sp-primary);
-  background: var(--sp-primary);
-  box-shadow: 0 8px 18px rgba(var(--sp-primary-rgb), 0.2);
-}
-
-.pricingSelectBtnFeatured:hover {
-  color: var(--sp-primary);
-  border-color: var(--sp-primary);
-  background: var(--sp-surface);
-  box-shadow: 0 0 0 4px rgba(var(--sp-primary-rgb), 0.12);
 }
 
 /* ── SOLUTIONS / FEATURES ────────────────────────────────────── */
@@ -660,19 +494,6 @@
   color: rgba(255, 255, 255, 0.25);
 }
 
-/* ── SYNC BADGE ──────────────────────────────────────────────── */
-.lastUpdated {
-  background: var(--sp-surface);
-  border: 1px solid var(--sp-line);
-  border-radius: 99px;
-  padding: 6px 14px;
-  font-size: 12px;
-  color: var(--sp-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* ── SCROLL REVEAL (CSS-only progressive enhancement) ────────── */
 .frameReveal {
   opacity: 1;
@@ -766,25 +587,6 @@
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-/* ── SECTION HEADING ─────────────────────────────────────────── */
-.sectionHeading {
-  margin-bottom: 3rem;
-}
-
-.sectionHeading h2 {
-  font-size: 1.6rem;
-  font-weight: 700;
-  color: var(--sp-ink);
-  letter-spacing: -0.03em;
-  font-family: var(--heading);
-}
-
-/* ── MODAL ───────────────────────────────────────────────────── */
-.modalContent {
-  border-radius: 16px;
-  border: 1px solid var(--sp-line);
 }
 
 /* ── RESPONSIVE ──────────────────────────────────────────────── */

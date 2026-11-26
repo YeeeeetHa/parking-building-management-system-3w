@@ -123,7 +123,3 @@ export default function TermsOfServicePage() {
   )
 }
 
-/* ── Exports ────────────────────────────────────────────────────────────── */
-// Export alias for compatibility across router configuration.
-export { TermsOfServicePage as TermsPage }
-
