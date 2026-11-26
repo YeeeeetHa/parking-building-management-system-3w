@@ -31,6 +31,7 @@ import CustomerFeedbackPage from './pages/customer/FeedbackPage'
 import CustomerEntryPage from './pages/customer/CustomerEntryPage'
 import CustomerLoginPage from './pages/customer/CustomerLoginPage'
 import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
+import CustomerVerifyEmailPage from './pages/customer/CustomerVerifyEmailPage'
 import CustomerDashboardPage from './pages/customer/CustomerDashboardPage'
 
 // Staff Pages
@@ -64,6 +65,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/entry': 'Customer Portal',
   '/customer/login': 'Customer Login',
   '/customer/register': 'Customer Sign Up',
+  '/customer/verify-email': 'Verify Your Email',
   '/customer/dashboard': 'Customer Dashboard',
   '/customer-entry': 'Customer Portal',
   '/Customer_Portal': 'Customer Portal',
@@ -96,6 +98,7 @@ const STANDALONE_THEME_ROUTES = new Set([
   '/reset-password',
   '/customer/login',
   '/customer/register',
+  '/customer/verify-email',
   '/access-denied',
 ])
 
@@ -183,6 +186,7 @@ function AppRoutes() {
         <Route path="/customer/entry" element={<CustomerEntryPage />} />
         <Route path="/customer/login" element={<CustomerLoginPage />} />
         <Route path="/customer/register" element={<CustomerRegisterPage />} />
+        <Route path="/customer/verify-email" element={<CustomerVerifyEmailPage />} />
         <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
         <Route path="/customer-entry" element={<CustomerEntryPage />} />
         <Route path="/Customer_Portal" element={<CustomerEntryPage />} />
