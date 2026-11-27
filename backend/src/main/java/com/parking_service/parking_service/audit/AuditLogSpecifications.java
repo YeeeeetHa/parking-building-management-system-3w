@@ -1,6 +1,6 @@
 package com.parking_service.parking_service.audit;
 
-import com.parking_service.parking_service.staff.Staff;
+import com.parking_service.parking_service.account.Account;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -33,11 +33,11 @@ public final class AuditLogSpecifications {
             if (actorQuery != null && !actorQuery.trim().isEmpty()) {
                 String cleanActor = actorQuery.trim().toLowerCase(Locale.ROOT);
                 String aq = "%" + cleanActor + "%";
-                Join<AuditLog, Staff> staffJoin = root.join("staff", JoinType.LEFT);
-                Predicate nameLike = cb.like(cb.lower(staffJoin.get("name")), aq);
-                Predicate emailLike = cb.like(cb.lower(staffJoin.get("email")), aq);
+                Join<AuditLog, Account> accountJoin = root.join("account", JoinType.LEFT);
+                Predicate nameLike = cb.like(cb.lower(accountJoin.get("name")), aq);
+                Predicate emailLike = cb.like(cb.lower(accountJoin.get("email")), aq);
                 if ("system".contains(cleanActor)) {
-                    predicates.add(cb.or(nameLike, emailLike, cb.isNull(root.get("staff"))));
+                    predicates.add(cb.or(nameLike, emailLike, cb.isNull(root.get("account"))));
                 } else {
                     predicates.add(cb.or(nameLike, emailLike));
                 }

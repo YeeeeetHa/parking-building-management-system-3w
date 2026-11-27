@@ -90,7 +90,7 @@ function formatIdentifiers(licensePlate?: string | null, email?: string | null) 
 export default function BlacklistPage() {
   const { role } = useAuth()
   const normalizedRole = (role || '').toLowerCase()
-  const canReview = normalizedRole === 'admin' || normalizedRole === 'manager'
+  const canReview = normalizedRole === 'admin'
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
   const [reports, setReports] = useState<BlacklistReport[]>([])
   const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)

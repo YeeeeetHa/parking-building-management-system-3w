@@ -1,13 +1,9 @@
 package com.parking_service.parking_service.feedback;
 
-import com.parking_service.parking_service.common.security.AuthCookieSupport;
-import com.parking_service.parking_service.common.security.CustomerPrincipal;
-import com.parking_service.parking_service.common.security.RedisSessionService;
-import com.parking_service.parking_service.common.security.StaffPrincipal;
+import com.parking_service.parking_service.common.security.AccountPrincipal;
 import com.parking_service.parking_service.common.web.ApiException;
 import com.parking_service.parking_service.common.web.ApiResponses;
 import com.parking_service.parking_service.common.web.FlexiblePayload;
-import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -28,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Public, customer, and staff feedback endpoints.
+ * Authenticated customer and administrator feedback endpoints (no guest mode).
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -36,45 +32,29 @@ import org.springframework.web.multipart.MultipartFile;
 public class FeedbackController {
 
     private final FeedbackService feedbackService;
-    private final RedisSessionService sessionService;
 
-    @PostMapping(value = "/public/feedback", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Map<String, Object>> submitPublicFeedback(
-            HttpServletRequest request,
-            @RequestParam(name = "customerName", required = false) String customerName,
-            @RequestParam(name = "email", required = false) String email,
-            @RequestParam(name = "feedbackType", required = false) String feedbackType,
-            @RequestParam(name = "content", required = false) String content,
-            @RequestPart(name = "attachments", required = false) List<MultipartFile> attachments) {
-        String token = AuthCookieSupport.resolveToken(request, AuthCookieSupport.CUST_AUTH_COOKIE);
-        Integer customerId = token == null ? null : sessionService.getCustomerIdByToken(token);
-        Integer id = feedbackService.submitFeedback(
-                false, customerId, customerName, email, feedbackType, content, attachments);
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok("feedbackId", id));
-    }
-
+    @PreAuthorize("hasRole('CUSTOMER')")
     @PostMapping(value = "/customer/feedback", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> submitCustomerFeedback(
-            @AuthenticationPrincipal CustomerPrincipal principal,
-            @RequestParam(name = "customerName", required = false) String customerName,
-            @RequestParam(name = "email", required = false) String email,
+            @AuthenticationPrincipal AccountPrincipal principal,
             @RequestParam(name = "feedbackType", required = false) String feedbackType,
             @RequestParam(name = "content", required = false) String content,
             @RequestPart(name = "attachments", required = false) List<MultipartFile> attachments) {
         Integer id = feedbackService.submitFeedback(
-                true, principal.customerId(), customerName, email, feedbackType, content, attachments);
+                principal.accountId(), feedbackType, content, attachments);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok("feedbackId", id));
     }
 
+    @PreAuthorize("hasRole('CUSTOMER')")
     @GetMapping("/customer/feedback")
     public List<FeedbackMapper.FeedbackItemDto> listCustomerFeedback(
-            @AuthenticationPrincipal CustomerPrincipal principal) {
-        return feedbackService.listForCustomer(principal.customerId());
+            @AuthenticationPrincipal AccountPrincipal principal) {
+        return feedbackService.listForCustomer(principal.accountId());
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/feedback")
-    public Map<String, Object> listStaffFeedback(
+    public Map<String, Object> listAdminFeedback(
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "type", required = false) String type,
             @RequestParam(name = "feedbackType", required = false) String feedbackType,
@@ -93,23 +73,23 @@ public class FeedbackController {
         return feedbackService.listDirectory(status, resolvedType, start, end, sort, page, pageSize);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/feedback/{id}/acknowledge")
     public Map<String, Object> acknowledge(
-            @AuthenticationPrincipal StaffPrincipal principal,
+            @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable("id") String idRaw) {
         int feedbackId = parseFeedbackId(idRaw);
-        return feedbackService.acknowledge(feedbackId, principal.staffId());
+        return feedbackService.acknowledge(feedbackId, principal.accountId());
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/feedback/{id}/resolve")
     public Map<String, Object> resolve(
-            @AuthenticationPrincipal StaffPrincipal principal,
+            @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable("id") String idRaw,
             @FlexiblePayload ResolveRequest payload) {
         int feedbackId = parseFeedbackId(idRaw);
-        return feedbackService.resolve(feedbackId, principal.staffId(), payload.decision(), payload.reply());
+        return feedbackService.resolve(feedbackId, principal.accountId(), payload.decision(), payload.reply());
     }
 
     private int parseFeedbackId(String raw) {
@@ -120,7 +100,7 @@ public class FeedbackController {
             }
             return val;
         } catch (Exception ex) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid feedbackId.");
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "INVALID_ID", "Invalid feedbackId.");
         }
     }
 

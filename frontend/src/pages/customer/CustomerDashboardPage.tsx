@@ -1,11 +1,9 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
-import NavBar, { type CustomerNotification } from '../../components/NavBar'
+import { useAuth, setOwnerProfileCompleted, clearAuth } from '../../hooks/useAuth'
+import NavBar from '../../components/NavBar'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
-import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
-import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import styles from './CustomerDashboard.module.css'
 
 interface FeedbackRecord {
@@ -22,27 +20,6 @@ interface FeedbackRecord {
   handledBy: string | null;
 }
 
-type AccountBlacklistStatus = {
-  emailBlacklisted: boolean;
-  emailReason?: string;
-  emailSupportPhone?: string;
-}
-
-async function fetchAccountBlacklistStatus(
-  email: string,
-): Promise<AccountBlacklistStatus> {
-  const emailResult = await checkBlacklistIdentifiers({ email })
-  return {
-    emailBlacklisted: emailResult.emailBlacklisted,
-    emailReason: emailResult.emailDetails?.reason,
-    emailSupportPhone: emailResult.emailDetails?.supportPhone,
-  }
-}
-
-/**
- * CustomerDashboardPage — main account hub displaying quick actions,
- * feedback history, and profile settings.
- */
 export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -50,7 +27,7 @@ export default function CustomerDashboardPage() {
   const tabParam = searchParams.get('tab') as 'feedback' | 'settings' | null
   const VALID_CUSTOMER_DASHBOARD_TABS = ['feedback', 'settings'] as const
   type CustomerDashboardTab = typeof VALID_CUSTOMER_DASHBOARD_TABS[number]
-  const { isAuthenticated, customer, token } = useCustomerAuth()
+  const { isAuthenticated, account: customer, token, refreshAuth } = useAuth()
 
   const [activeTab, setActiveTabState] = useState<CustomerDashboardTab>(() => {
     if (tabParam && VALID_CUSTOMER_DASHBOARD_TABS.includes(tabParam)) {
@@ -88,9 +65,6 @@ export default function CustomerDashboardPage() {
 
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [blacklistStatus, setBlacklistStatus] = useState<AccountBlacklistStatus>(
-    { emailBlacklisted: false },
-  )
 
   // Profile Settings & Password form state
   const [profileForm, setProfileForm] = useState({
@@ -200,9 +174,10 @@ export default function CustomerDashboardPage() {
     try {
       const res = await fetch(apiUrl(ENDPOINTS.customer.profileEmailOtp), {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token || ''}`,
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ email: profileForm.email.trim().toLowerCase() }),
       })
@@ -259,9 +234,10 @@ export default function CustomerDashboardPage() {
     try {
       const res = await fetch(apiUrl(ENDPOINTS.customer.profile), {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token || ''}`,
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           ...profileForm,
@@ -269,13 +245,15 @@ export default function CustomerDashboardPage() {
         }),
       })
       if (res.status === 401) {
-        clearCustomerAuth()
+        clearAuth()
         return
       }
       const data = await res.json()
-      if (res.ok && data.success && data.customer) {
+      if (res.ok && data.success && (data.account || data.customer)) {
+        const updatedAcc = data.account || data.customer
         setToast({ type: 'success', message: 'Profile information updated successfully!' })
-        updateCustomerProfile(data.customer)
+        setOwnerProfileCompleted(Boolean(updatedAcc.profileCompleted), updatedAcc)
+        refreshAuth()
       } else {
         throw new Error(data.message || 'Failed to update profile information.')
       }
@@ -309,14 +287,15 @@ export default function CustomerDashboardPage() {
     try {
       const res = await fetch(apiUrl(ENDPOINTS.customer.password), {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token || ''}`,
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ oldPassword, newPassword, confirmPassword }),
       })
       if (res.status === 401) {
-        clearCustomerAuth()
+        clearAuth()
         return
       }
       const data = await res.json()
@@ -339,7 +318,7 @@ export default function CustomerDashboardPage() {
   // Validate session integrity on initialization
   useEffect(() => {
     if (!isAuthenticated || !customer) {
-      navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
+      navigate('/login', { replace: true, state: { from: location.pathname + location.search } })
     }
   }, [isAuthenticated, customer, navigate, location.pathname, location.search])
 
@@ -353,15 +332,16 @@ export default function CustomerDashboardPage() {
         setLoading(true)
       }
       try {
-        const headers = {
-          'Authorization': `Bearer ${token || ''}`,
-        }
+        const headers: Record<string, string> = token ? { 'Authorization': `Bearer ${token}` } : {}
 
         // Fetch customer feedback history
-        const resFeedback = await fetch(apiUrl(ENDPOINTS.customer.feedback), { headers })
+        const resFeedback = await fetch(apiUrl(ENDPOINTS.customer.feedback), {
+          headers,
+          credentials: 'include',
+        })
         if (resFeedback.status === 401) {
-          clearCustomerAuth()
-          if (isMounted) navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
+          clearAuth()
+          if (isMounted) navigate('/login', { replace: true, state: { from: location.pathname + location.search } })
           return
         }
         if (resFeedback.ok) {
@@ -390,45 +370,11 @@ export default function CustomerDashboardPage() {
     }
   }, [customer, token, navigate])
 
-  useEffect(() => {
-    if (!customer) return
-    let active = true
-
-    async function loadBlacklistStatus() {
-      try {
-        const status = await fetchAccountBlacklistStatus(customer!.email)
-        if (!active) return
-        setBlacklistStatus(status)
-      } catch {
-        if (active) setBlacklistStatus({ emailBlacklisted: false })
-      }
-    }
-
-    void loadBlacklistStatus()
-    return () => { active = false }
-  }, [customer])
-
   if (!customer) return null
-
-  const notifications: CustomerNotification[] = []
-  if (blacklistStatus.emailBlacklisted) {
-    notifications.push({
-      id: `blacklist-email-${customer.email.toLowerCase()}`,
-      type: 'danger',
-      title: 'Email address blacklisted',
-      message: `Your email address ${customer.email} is currently blacklisted. Please contact parking staff for assistance.`,
-      blacklistDetails: {
-        identifierLabel: 'Email address',
-        identifierValue: customer.email,
-        reason: blacklistStatus.emailReason || 'No specific reason was provided by parking staff.',
-        supportPhone: blacklistStatus.emailSupportPhone || SUPPORT_PHONE,
-      },
-    })
-  }
 
   return (
     <div className={styles.dashboardContainer}>
-      <NavBar notifications={notifications} />
+      <NavBar />
 
       <header className={styles.dashboardHeader}>
         <div className="container">

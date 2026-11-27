@@ -1,7 +1,8 @@
 package com.parking_service.parking_service.systemconfig;
 
 import com.parking_service.parking_service.audit.AuditLogService;
-import com.parking_service.parking_service.common.security.StaffPrincipal;
+import com.parking_service.parking_service.common.security.AccountPrincipal;
+import com.parking_service.parking_service.common.storage.ImageUploadSupport;
 import com.parking_service.parking_service.common.web.ApiException;
 import com.parking_service.parking_service.common.web.ApiResponses;
 import com.parking_service.parking_service.common.web.FlexiblePayload;
@@ -26,7 +27,12 @@ public class SystemConfigController {
 
     private static final String[] PUBLIC_KEYS = {
         "FEEDBACK_ATTACHMENT_MAX_SIZE_MB",
-        "FEEDBACK_ATTACHMENT_MAX_COUNT"
+        "FEEDBACK_ATTACHMENT_MAX_COUNT",
+        "PARKING_IMAGE_MAX_SIZE_MB",
+        "PROFILE_IMAGE_MAX_SIZE_MB",
+        "PARKING_IMAGE_ALLOWED_TYPES",
+        "PROFILE_IMAGE_ALLOWED_TYPES",
+        "PARKING_IMAGE_MAX_COUNT"
     };
 
     private final SystemConfigService configService;
@@ -45,7 +51,7 @@ public class SystemConfigController {
         return pub;
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/system-config")
     public Map<String, String> getAdminConfig() {
         Map<String, String> all = configService.getAllValues();
@@ -61,18 +67,14 @@ public class SystemConfigController {
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/system-config")
     public Map<String, Object> updateConfig(
-            @AuthenticationPrincipal StaffPrincipal principal,
+            @AuthenticationPrincipal AccountPrincipal principal,
             @FlexiblePayload ConfigUpdateRequest payload) {
         String key = payload.key() == null ? null : payload.key().trim();
         String value = payload.value();
-        String validationError = validate(key, value);
-        if (validationError != null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, validationError);
-        }
-        String normalizedValue = value.trim();
+        String normalizedValue = validateAndNormalize(key, value);
         configService.updateValue(key, normalizedValue);
         auditLogService.record(
-                principal.staffId(),
+                principal.accountId(),
                 "CONFIG_UPDATE",
                 "SystemConfig",
                 key,
@@ -80,31 +82,51 @@ public class SystemConfigController {
         return ApiResponses.ok();
     }
 
-    private String validate(String key, String value) {
+    private String validateAndNormalize(String key, String value) {
         if (key == null || value == null) {
-            return "A configuration key and value are required.";
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "A configuration key and value are required.");
         }
         if (SystemConfigService.isSensitiveKey(key)) {
-            return "This configuration key cannot be edited through the API.";
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "This configuration key cannot be edited through the API.");
         }
         String trimmed = value.trim();
-        try {
-            if ("FEEDBACK_ATTACHMENT_MAX_SIZE_MB".equals(key)) {
-                int number = Integer.parseInt(trimmed);
-                return number >= 1 && number <= 100
-                        ? null
-                        : "Attachment max size must be between 1 and 100 MB.";
+        if ("PARKING_IMAGE_ALLOWED_TYPES".equals(key) || "PROFILE_IMAGE_ALLOWED_TYPES".equals(key)) {
+            String normalized = ImageUploadSupport.normalizeAndValidateConfigExtensions(trimmed);
+            if (normalized == null) {
+                throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                        "Allowed image types must be comma-separated safe raster extensions (e.g. .jpg,.jpeg,.png,.webp).");
             }
-            if ("FEEDBACK_ATTACHMENT_MAX_COUNT".equals(key)) {
-                int number = Integer.parseInt(trimmed);
-                return number >= 1 && number <= 20
-                        ? null
-                        : "Attachment max count must be between 1 and 20.";
+            return normalized;
+        }
+        try {
+            int number = Integer.parseInt(trimmed);
+            if ("FEEDBACK_ATTACHMENT_MAX_SIZE_MB".equals(key)) {
+                if (number < 1 || number > 100) {
+                    throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                            "Attachment max size must be between 1 and 100 MB.");
+                }
+                return String.valueOf(number);
+            }
+            if ("FEEDBACK_ATTACHMENT_MAX_COUNT".equals(key) || "PARKING_IMAGE_MAX_COUNT".equals(key)) {
+                if (number < 1 || number > 20) {
+                    throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                            "Max file count must be between 1 and 20.");
+                }
+                return String.valueOf(number);
+            }
+            if ("PARKING_IMAGE_MAX_SIZE_MB".equals(key) || "PROFILE_IMAGE_MAX_SIZE_MB".equals(key)) {
+                if (number < 1 || number > 50) {
+                    throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                            "Image max size must be between 1 and 50 MB.");
+                }
+                return String.valueOf(number);
             }
         } catch (NumberFormatException ex) {
-            return "Enter a valid number.";
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Enter a valid number.");
         }
-        return "Unknown configuration key.";
+        throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Unknown configuration key.");
     }
 
     public record ConfigUpdateRequest(String key, String value) {

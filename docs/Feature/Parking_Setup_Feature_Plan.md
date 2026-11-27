@@ -723,12 +723,100 @@ INSERT INTO system_config (config_key, config_value) VALUES
 ON CONFLICT (config_key) DO NOTHING;
 ```
 
-### 5.3 Seed Data Synchronization ([MainParkingDB_SeedData.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB_SeedData.sql))
+### 5.3 Seed Data Synchronization & Mock Data Blueprint ([MainParkingDB_SeedData.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB_SeedData.sql))
 
-- Update [MainParkingDB.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB.sql) to mirror the 13-table schema (`account` + 7 governance tables + 5 parking setup tables), widen `system_config.config_value` to `VARCHAR(255)`, and set `parking_plot.moderation_note` to `VARCHAR(1000)`.
-- Seed the 5 new `system_config` image upload keys (`PARKING_IMAGE_MAX_SIZE_MB`, `PROFILE_IMAGE_MAX_SIZE_MB`, `PARKING_IMAGE_ALLOWED_TYPES`, `PROFILE_IMAGE_ALLOWED_TYPES`, `PARKING_IMAGE_MAX_COUNT`) in [MainParkingDB_SeedData.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB_SeedData.sql).
-- Deduplicate the 4 overlapping emails (`baondq47@gmail.com`, `phamankhangcm@gmail.com`, `quocbaophulong@gmail.com`, `dphamtung123@gmail.com`) that currently appear in both `staff` and `customer` so every seeded account has a unique email and single `account_type`.
-- Remove legacy `MANAGER`, `STAFF`, `ATTENDANT`, and `GUEST` seed entries; add realistic `ADMIN`, `PARKING_OWNER` (both `profile_completed = TRUE` and `FALSE`), `CUSTOMER`, and 4–6 published Ho Chi Minh City `parking_plot` entries with vehicle fee schedules.
+Update [MainParkingDB.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB.sql) to mirror the 13-table schema (`account` + 7 governance tables + 5 parking setup tables), widen `system_config.config_value` to `VARCHAR(255)`, and set `parking_plot.moderation_note` to `VARCHAR(1000)`. Update [MainParkingDB_SeedData.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB_SeedData.sql) with a complete, realistic mock dataset across all 13 tables so local development, `/map` browsing, fee calculation, owner onboarding gates, and Admin moderation work immediately out of the box:
+
+#### 5.3.1 Mock Data Coverage Matrix (All 13 Tables)
+
+| # | Table | Mock Data Scope & Purpose |
+| --- | --- | --- |
+| 0 | **DAG Reset** | Update `TRUNCATE TABLE ... RESTART IDENTITY CASCADE` to clear all 13 tables (`parking_plot_photo`, `parking_plot_amenity`, `parking_plot_vehicle_fee`, `parking_plot`, `vehicle_type`, `system_notification`, `system_config`, `audit_log`, `blacklist_entry`, `case_attachment`, `support_case`, `operational_exception`, `account`). |
+| 1 | `account` (`ADMIN`) | **4 `ACTIVE` Admin accounts** (`profile_completed = TRUE`) preserving the 4 team admin emails (`baondq47@gmail.com`, `phamankhangcm@gmail.com`, `quocbaophulong@gmail.com`, `dphamtung123@gmail.com`) with PBKDF2 password hashes. Remove all legacy `MANAGER`, `STAFF`, and `ATTENDANT` rows. |
+| 2 | `account` (`PARKING_OWNER`) | **5 Parking Owner accounts** covering every owner lifecycle state: **3 `ACTIVE` completed owners** (`profile_completed = TRUE`, full `phone`, `business_name`, `identity_card`, `address`, `support_email`, `description`), **1 `ACTIVE` incomplete owner** (`profile_completed = FALSE`, missing business/ID/address to test `OwnerProfileGuard` & `403 OWNER_PROFILE_INCOMPLETE`), and **1 `INACTIVE` completed owner** (to verify the Map Visibility Invariant hides plots of inactive owners). |
+| 3 | `account` (`CUSTOMER`) | **Deduplicated Registered Customers** (`profile_completed = TRUE`, zero `GUEST` rows): deduplicate the 4 overlapping emails (`baondq47@gmail.com`, `phamankhangcm@gmail.com`, `quocbaophulong@gmail.com`, `dphamtung123@gmail.com`) by assigning unique customer emails (e.g., `cust001@gmail.com`..`cust004@gmail.com`), standardize `password_hash` to valid PBKDF2 hashes, and include **1 `LOCKED` / `SUSPENDED` customer** for auth lockout testing. |
+| 4 | `system_config` | Retain the **9 existing keys** + seed the **5 new image policy keys** (`PARKING_IMAGE_MAX_SIZE_MB = '5'`, `PROFILE_IMAGE_MAX_SIZE_MB = '5'`, `PARKING_IMAGE_ALLOWED_TYPES = '.jpg,.jpeg,.png,.webp'`, `PROFILE_IMAGE_ALLOWED_TYPES = '.jpg,.jpeg,.png,.webp'`, `PARKING_IMAGE_MAX_COUNT = '5'`). |
+| 5 | `vehicle_type` | Seed all **7 active lookup types** (`1: MOTORBIKE`, `2: BICYCLE`, `3: CAR_4_SEAT`, `4: CAR_7_SEAT`, `5: ELECTRIC_BIKE`, `6: ELECTRIC_CAR`, `7: VAN_TRUCK`) matching `V3`. |
+| 6 | `parking_plot` | Seed **11 realistic Ho Chi Minh City parking plots** covering every status in Section 4.2: **6 `PUBLISHED`** plots under active owners across District 1, District 3, Binh Thanh, District 7, Thu Duc City (High-Tech Park), and Tan Binh (Airport) with accurate coordinates (`latitude`/`longitude`), mix of `is_open_24h = TRUE/FALSE`, capacities, and rich `additional_info`; **1 `DRAFT`** plot; **1 `PAUSED`** plot; **1 `SUSPENDED`** plot (with `moderated_by_account_id` + `moderation_note`); **1 `ARCHIVED`** plot; plus **1 `PUBLISHED`** plot under the `INACTIVE` owner to verify map-visibility filtering. |
+| 7 | `parking_plot_vehicle_fee` | Seed **20–24 fee rules** spanning all 4 `pricing_model` types (`HOURLY` with `extra_hour_fee` & `daily_max_fee`, `FLAT_PER_ENTRY` with `overnight_fee`, `DAILY`, and `FREE` with `base_fee = 0`) plus `monthly_fee` and `fee_note` so `/map` filters and `POST .../calculate-fee` exercise every calculation branch. |
+| 8 | `parking_plot_amenity` | Seed **25–30 amenity mappings** covering all 8 allowed codes (`COVERED`, `CCTV`, `SECURITY_24_7`, `EV_CHARGING`, `LIGHTING`, `WHEELCHAIR_ACCESS`, `CAR_WASH`, `CASHLESS_PAYMENT`) so every amenity filter on `/map` returns matching plots. |
+| 9 | `parking_plot_photo` | Seed **6–10 sample cover & gallery records** (`is_cover = TRUE` at `sort_order = 0`, `file_path = '/storage/parking_image/{plotId}/cover.jpg'`) paired with sample placeholder image assets in [storage/parking_image](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/storage/parking_image) so plot drawers and cards render photos cleanly. |
+| 10 | `support_case` & `case_attachment` | Migrate the **56 authenticated customer feedback rows** (`case_id` 1–56) to `account_id` + `handled_by_account_id` (`ADMIN`); **remove the 18 legacy guest feedback rows** (`case_id` 57–74) and their guest-only attachments (`attachment_id` 12–15) so `account_id NOT NULL` holds. |
+| 11 | `blacklist_entry` | Remap `reported_by_account_id` and `reviewed_by_account_id` to seeded `ADMIN` `account_id`s (and optionally link `subject_account_id` on an entry). |
+| 12 | `operational_exception` & `audit_log` | Seed sample `ADMIN` governance entries (e.g., `SUSPEND_PARKING_PLOT` for the seeded `SUSPENDED` plot and `UPDATE_SYSTEM_CONFIG` for image policies) linked to `account_id`. |
+| 13 | `system_notification` | Keep the `ALL` system announcement + add role broadcasts (`PARKING_OWNER`, `CUSTOMER`, `ADMIN`) and a targeted `USER` notification (`account_id = <owner of SUSPENDED plot>`) referencing the moderated plot. |
+| 14 | **Sequence Sync** | Retain the dynamic `DO $$ ... setval(...)` block at the bottom of `MainParkingDB_SeedData.sql` so all 13 identity sequences advance past `MAX(pk)`. |
+
+#### 5.3.2 Mock Parking Setup Seed Data Blueprint (SQL Excerpt for `MainParkingDB_SeedData.sql`)
+
+```sql
+-- Sample Parking Owners (account_id 5..9; Admins occupy 1..4, Customers start at 10+)
+INSERT INTO account (
+    account_id, account_type, name, email, phone, password_hash,
+    identity_card, address, business_name, support_email, description,
+    profile_completed, profile_completed_at, status
+) VALUES
+    (5, 'PARKING_OWNER', 'Tran Minh Quan',  'owner.saigon@smartparking.vn',  '0901112233', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=', '079088001001', '45 Le Loi, District 1, Ho Chi Minh City',        'Saigon Central Parking Co.',   'support@saigonparking.vn', 'Multi-level covered parking across central HCMC.', TRUE,  LOCALTIMESTAMP(0), 'ACTIVE'),
+    (6, 'PARKING_OWNER', 'Le Thi Thu Ha',   'owner.thuduc@smartparking.vn',  '0902223344', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=', '079089001002', '120 D1 Street, High-Tech Park, Thu Duc City',    'Thu Duc Hi-Tech Park Garage',  'help@thuducpark.vn',       '24/7 motorbike, sedan, and EV charging hub.',      TRUE,  LOCALTIMESTAMP(0), 'ACTIVE'),
+    (7, 'PARKING_OWNER', 'Nguyen Hoang Nam','owner.phumyhung@smartparking.vn','0903334455','PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=', '079091001003', '88 Nguyen Van Linh, District 7, Ho Chi Minh City','South Saigon Mobility Hub',   'care@southsaigonpark.vn',  'Spacious car & SUV lots near Phu My Hung.',        TRUE,  LOCALTIMESTAMP(0), 'ACTIVE'),
+    (8, 'PARKING_OWNER', 'Pham Gia Huy',    'owner.pending@smartparking.vn', NULL,         'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=', NULL,           NULL,                                             NULL,                           NULL,                       NULL,                                               FALSE, NULL,              'ACTIVE'),
+    (9, 'PARKING_OWNER', 'Vo Thanh Tung',   'owner.inactive@smartparking.vn','0904445566', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=', '079087001004', '12 Cong Hoa, Tan Binh, Ho Chi Minh City',        'Airport Express Lot (Paused)', 'ops@airportlot.vn',        'Inactive owner account for visibility tests.',     TRUE,  LOCALTIMESTAMP(0), 'INACTIVE');
+
+-- Sample Parking Plots (PUBLISHED, DRAFT, PAUSED, SUSPENDED, ARCHIVED + inactive-owner plot)
+INSERT INTO parking_plot (
+    plot_id, owner_account_id, name, address_line, ward_district, city,
+    latitude, longitude, total_capacity, operating_hours, is_open_24h,
+    contact_phone, additional_info, status, moderation_note, moderated_by_account_id, published_at
+) VALUES
+    (1, 5, 'Ben Thanh Underground Parking',     '45 Le Loi Boulevard',             'Ben Nghe, District 1',         'Ho Chi Minh City', 10.772540, 106.698020, 220, '24/7',               TRUE,  '0901112233', 'Enter via Pasteur ramp. 2.1m max clearance. VietQR accepted at exit.',               'PUBLISHED', NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '14 days'),
+    (2, 5, 'Nguyen Hue Walking Street Garage',  '18 Ton That Thiep',               'Ben Nghe, District 1',         'Ho Chi Minh City', 10.774120, 106.703410, 150, '06:00 - 23:30 Daily',FALSE, '0901112233', 'Motorbike & bicycle zone on B1; 4-seat cars on B2. Free helmet check.',              'PUBLISHED', NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '12 days'),
+    (3, 6, 'Saigon Hi-Tech Safe Parking',       '120 D1 Street, High-Tech Park',   'Tang Nhon Phu, Thu Duc City',  'Ho Chi Minh City', 10.841250, 106.809920, 180, '24/7',               TRUE,  '0902223344', 'Gate B next to pharmacy. Dedicated EV fast-charging bays & 24/7 CCTV.',              'PUBLISHED', NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '10 days'),
+    (4, 6, 'Landmark 81 Riverside Lot',         '208 Nguyen Huu Canh',             'Ward 22, Binh Thanh',          'Ho Chi Minh City', 10.794890, 106.721850, 300, '24/7',               TRUE,  '0902223344', 'Basement B2/B3. Direct elevator access to park & mall. Daily cap applies.',          'PUBLISHED', NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '8 days'),
+    (5, 7, 'Crescent Mall South Garage',        '101 Ton Dat Tien',                'Tan Phu, District 7',          'Ho Chi Minh City', 10.728950, 106.718620, 260, '07:00 - 22:30 Daily',FALSE, '0903334455', 'Free bicycle parking. Wide SUV & van lanes on Ground Floor.',                        'PUBLISHED', NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '6 days'),
+    (6, 7, 'Tan Son Nhat Airport Overnight Hub','60 Truong Son Street',            'Ward 2, Tan Binh',             'Ho Chi Minh City', 10.813420, 106.664180, 140, '24/7',               TRUE,  '0903334455', '3-minute walk to Domestic Terminal. Flat daily rate for multi-day travelers.',       'PUBLISHED', NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '4 days'),
+    (7, 5, 'Turtle Lake Draft Lot',             '12 Pham Ngoc Thach',              'Vo Thi Sau, District 3',       'Ho Chi Minh City', 10.782710, 106.695930,  90, '06:00 - 22:00 Daily',FALSE, '0901112233', 'Draft listing awaiting final fee confirmation.',                                     'DRAFT',     NULL, NULL, NULL),
+    (8, 6, 'Thao Dien Weekend Lot (Paused)',    '25 Xuan Thuy',                    'Thao Dien, Thu Duc City',      'Ho Chi Minh City', 10.803540, 106.733610,  75, '07:00 - 23:00 Daily',FALSE, '0902223344', 'Temporarily paused for roof maintenance.',                                           'PAUSED',    NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '20 days'),
+    (9, 7, 'District 5 Market Annex Lot',       '150 Hung Vuong',                  'Ward 9, District 5',           'Ho Chi Minh City', 10.757920, 106.668450,  60, '05:30 - 21:30 Daily',FALSE, '0903334455', 'Near An Dong Market.',                                                               'SUSPENDED', 'Suspended pending fire-safety clearance verification.', 1, LOCALTIMESTAMP(0) - INTERVAL '25 days'),
+    (10, 5,'Old Wharf Archived Lot',            '5 Ton Duc Thang',                 'Ben Nghe, District 1',         'Ho Chi Minh City', 10.779850, 106.706190,  50, '06:00 - 20:00 Daily',FALSE, '0901112233', 'Decommissioned lot.',                                                                'ARCHIVED',  NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '60 days'),
+    (11, 9,'Cong Hoa Inactive-Owner Lot',       '12 Cong Hoa Street',              'Ward 4, Tan Binh',             'Ho Chi Minh City', 10.801210, 106.652840,  80, '06:00 - 22:00 Daily',FALSE, '0904445566', 'Hidden from /map because owner_account_id = 9 has status = INACTIVE.',               'PUBLISHED', NULL, NULL, LOCALTIMESTAMP(0) - INTERVAL '30 days');
+
+-- Sample Vehicle Fees covering HOURLY, FLAT_PER_ENTRY, DAILY, and FREE models
+INSERT INTO parking_plot_vehicle_fee (
+    plot_id, vehicle_type_id, capacity, pricing_model, base_fee, extra_hour_fee,
+    daily_max_fee, overnight_fee, monthly_fee, currency, fee_note
+) VALUES
+    (1, 1, 140, 'FLAT_PER_ENTRY',   5000,   NULL,    NULL,  15000,  150000, 'VND', '5,000 VND daytime entry; 15,000 VND overnight'),
+    (1, 3,  60, 'HOURLY',          25000,  20000,  180000,   NULL, 2200000, 'VND', 'First hour 25k, extra 20k/h, capped at 180k/day'),
+    (1, 4,  20, 'HOURLY',          30000,  25000,  220000,   NULL, 2600000, 'VND', 'SUV / 7-seat basement bay'),
+    (2, 1, 110, 'FLAT_PER_ENTRY',   6000,   NULL,    NULL,  20000,  180000, 'VND', 'Central District 1 motorbike rate'),
+    (2, 2,  20, 'FREE',                0,   NULL,    NULL,   NULL,    NULL, 'VND', 'Complimentary bicycle rack'),
+    (2, 3,  20, 'HOURLY',          30000,  25000,  200000,   NULL,    NULL, 'VND', 'Short-term sedan parking'),
+    (3, 1,  90, 'FLAT_PER_ENTRY',   5000,   NULL,    NULL,  15000,  120000, 'VND', 'Flat 5,000 VND per daytime entry'),
+    (3, 3,  50, 'HOURLY',          20000,  15000,  150000,   NULL, 1500000, 'VND', 'First hour 20k; 15k each additional hour'),
+    (3, 5,  20, 'FLAT_PER_ENTRY',   5000,   NULL,    NULL,  15000,  120000, 'VND', 'Electric bike charging outlet available'),
+    (3, 6,  20, 'HOURLY',          25000,  20000,  180000,   NULL, 1800000, 'VND', 'Includes EV bay access (charging billed separately)'),
+    (4, 1, 160, 'FLAT_PER_ENTRY',   5000,   NULL,    NULL,  15000,  150000, 'VND', 'Basement B2 motorbike zone'),
+    (4, 3, 100, 'HOURLY',          20000,  15000,  160000,   NULL, 1900000, 'VND', 'Mall & riverside visitors'),
+    (4, 6,  40, 'HOURLY',          20000,  15000,  160000,   NULL, 1900000, 'VND', 'EV charging stations on B3'),
+    (5, 2,  40, 'FREE',                0,   NULL,    NULL,   NULL,    NULL, 'VND', 'Free bicycle parking near South Gate'),
+    (5, 3, 120, 'HOURLY',          15000,  10000,  120000,   NULL, 1400000, 'VND', '4-seat sedan rate'),
+    (5, 4,  70, 'HOURLY',          20000,  15000,  150000,   NULL, 1700000, 'VND', '7-seat SUV rate'),
+    (5, 7,  30, 'DAILY',          120000,   NULL,    NULL,   NULL, 2500000, 'VND', 'Ground floor van / light truck bay'),
+    (6, 3,  90, 'DAILY',          100000,   NULL,    NULL,   NULL, 2000000, 'VND', 'Flat 100,000 VND per 24h day for airport trips'),
+    (6, 4,  50, 'DAILY',          130000,   NULL,    NULL,   NULL, 2400000, 'VND', 'Flat 130,000 VND per 24h day for SUVs'),
+    (8, 1,  50, 'FLAT_PER_ENTRY',   5000,   NULL,    NULL,   NULL,    NULL, 'VND', 'Paused lot motorbike rate'),
+    (9, 1,  60, 'FLAT_PER_ENTRY',   5000,   NULL,    NULL,   NULL,    NULL, 'VND', 'Suspended lot motorbike rate'),
+    (11, 1, 80, 'FLAT_PER_ENTRY',   5000,   NULL,    NULL,   NULL,    NULL, 'VND', 'Inactive-owner visibility test rate');
+
+-- Sample Amenities across all 8 codes
+INSERT INTO parking_plot_amenity (plot_id, amenity_code) VALUES
+    (1, 'COVERED'), (1, 'CCTV'), (1, 'SECURITY_24_7'), (1, 'LIGHTING'), (1, 'CASHLESS_PAYMENT'),
+    (2, 'COVERED'), (2, 'CCTV'), (2, 'LIGHTING'), (2, 'CASHLESS_PAYMENT'),
+    (3, 'COVERED'), (3, 'CCTV'), (3, 'SECURITY_24_7'), (3, 'EV_CHARGING'), (3, 'CASHLESS_PAYMENT'),
+    (4, 'COVERED'), (4, 'CCTV'), (4, 'SECURITY_24_7'), (4, 'EV_CHARGING'), (4, 'WHEELCHAIR_ACCESS'), (4, 'CASHLESS_PAYMENT'),
+    (5, 'COVERED'), (5, 'CCTV'), (5, 'LIGHTING'), (5, 'WHEELCHAIR_ACCESS'), (5, 'CAR_WASH'), (5, 'CASHLESS_PAYMENT'),
+    (6, 'CCTV'), (6, 'SECURITY_24_7'), (6, 'LIGHTING'), (6, 'CAR_WASH'), (6, 'CASHLESS_PAYMENT');
+```
 
 ---
 
@@ -1189,7 +1277,7 @@ frontend/src/
 ## 10. Phased Implementation Roadmap
 
 ### Phase 1 — Unified `account` Schema, Guest Mode Removal & Backend Core Refactor
-1. Create `V3__unified_account_no_guest_and_parking_setup.sql` (including `moderation_note VARCHAR(1000)`, `system_config.config_value VARCHAR(255)`, and the 5 image upload config keys) and update [MainParkingDB.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB.sql) & [MainParkingDB_SeedData.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB_SeedData.sql) (deduplicate overlapping emails and remove legacy roles/guest records).
+1. Create `V3__unified_account_no_guest_and_parking_setup.sql` (including `moderation_note VARCHAR(1000)`, `system_config.config_value VARCHAR(255)`, and the 5 image upload config keys) and update [MainParkingDB.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB.sql) & [MainParkingDB_SeedData.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB_SeedData.sql) per Section 5.3 (13-table DAG truncate, deduplicated emails, PBKDF2 hashes, removal of legacy roles/guest records, and full mock data for `ADMIN`, completed/incomplete/inactive `PARKING_OWNER`, `CUSTOMER`, 11 HCMC `parking_plot` listings across all statuses, all 4 `pricing_model` fee schedules, all 8 amenities, sample plot photos, customer-only feedback, blacklist, audit logs, and notifications).
 2. Configure `AppProperties.Storage` (`profileImageDir`, `parkingImageDir`), `application.yaml`, and `WebMvcConfig` static resource handlers (`/storage/profile_image/**` and `/storage/parking_image/**`).
 3. Update `InputPatterns.java` to `ENGLISH_VIETNAMESE_NAME_REGEX` and implement `Account.java` + `AccountType` + `AccountRepository` + `AccountSpecifications` + `AccountMapper` + `AccountService` + `ProfileImageStorageService` (enforcing `PROFILE_IMAGE_*` `system_config`), replacing separate `Customer` and `Staff` identity entities.
 4. Refactor `SecurityConfig`, `AuthCookieSupport`, `RedisSessionService`, `AccountTokenAuthenticationFilter`, `AccountPrincipal`, and `SystemConfigController`/`Service` (supporting the 5 image config keys) to the 2-chain single-`SP_AUTH` model.
@@ -1213,7 +1301,7 @@ frontend/src/
 2. Update `AdminLayout`, `AccountManagementPage.tsx` (unified `account` management), `ParkingPlotModerationPage.tsx` (`/admin/parking-plots`, enforcing mandatory <= 1000-char moderation note for both `SUSPEND` and `RESTORE`), `SystemConfigPage.tsx` (adding parking & profile image max size, allowed extension types, and max parking image count controls), `CustomerFeedbackPage.tsx`, `BlacklistPage.tsx`, `ProfilePage.tsx`, and `AccountPasswordResetPage.tsx` (including profile avatar upload to `storage/profile_image`).
 
 ### Phase 5 — Seed Data Verification & End-to-End QA
-1. Verify realistic seeded `ADMIN`, `PARKING_OWNER` (completed & incomplete), `CUSTOMER`, `system_config` image keys, and published Ho Chi Minh City parking plots load cleanly via Flyway & seed scripts.
+1. Verify all 13 tables in [MainParkingDB_SeedData.sql](file:///d:/Project/Test%20Gemini/parking-building-management-system-3w/database/db/MainParkingDB_SeedData.sql) load cleanly via Flyway & seed scripts with valid constraints/sequences: `ADMIN`, `PARKING_OWNER` (completed, incomplete & inactive), deduplicated `CUSTOMER`, `system_config` image keys, `vehicle_type`, 11 HCMC `parking_plot` rows across `PUBLISHED`/`DRAFT`/`PAUSED`/`SUSPENDED`/`ARCHIVED`, `parking_plot_vehicle_fee` (`HOURLY`/`FLAT_PER_ENTRY`/`DAILY`/`FREE`), `parking_plot_amenity`, `parking_plot_photo`, customer-only `support_case`, `blacklist_entry`, `audit_log`, and `system_notification`.
 2. Run `./mvnw test`, `npm run build`, and `npm run lint`.
 3. Execute all verification scenarios below.
 

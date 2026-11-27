@@ -1,7 +1,6 @@
 package com.parking_service.parking_service.notification;
 
-import com.parking_service.parking_service.customer.Customer;
-import com.parking_service.parking_service.staff.Staff;
+import com.parking_service.parking_service.account.Account;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -20,7 +19,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * System-wide or user-targeted notification mapped to {@code system_notification}.
+ * System-wide or account-targeted notification mapped to {@code system_notification}.
  */
 @Entity
 @Table(name = "system_notification")
@@ -48,16 +47,12 @@ public class SystemNotification {
     private String body;
 
     @Builder.Default
-    @Column(name = "target_role", nullable = false, length = 15)
+    @Column(name = "target_role", nullable = false, length = 20)
     private String targetRole = "ALL";
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id", referencedColumnName = "customer_id")
-    private Customer customer;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "staff_id", referencedColumnName = "staff_id")
-    private Staff staff;
+    @JoinColumn(name = "account_id", referencedColumnName = "account_id")
+    private Account account;
 
     @Column(name = "entity_type", length = 40)
     private String entityType;

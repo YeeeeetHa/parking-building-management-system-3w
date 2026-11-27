@@ -10,7 +10,7 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Registers custom {@link FlexiblePayloadArgumentResolver} and static {@code /uploads/**} serving.
+ * Registers {@link FlexiblePayloadArgumentResolver} and static serving for uploads and image storage.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -26,12 +26,17 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        Path uploadPath = Path.of(appProperties.getStorage().getUploadDir()).toAbsolutePath().normalize();
-        String location = uploadPath.toUri().toString();
+        registerDir(registry, "/uploads/**", appProperties.getStorage().getUploadDir());
+        registerDir(registry, "/storage/profile_image/**", appProperties.getStorage().getProfileImageDir());
+        registerDir(registry, "/storage/parking_image/**", appProperties.getStorage().getParkingImageDir());
+    }
+
+    private void registerDir(ResourceHandlerRegistry registry, String pattern, String dir) {
+        Path path = Path.of(dir).toAbsolutePath().normalize();
+        String location = path.toUri().toString();
         if (!location.endsWith("/")) {
             location = location + "/";
         }
-        registry.addResourceHandler("/uploads/**")
-                .addResourceLocations(location);
+        registry.addResourceHandler(pattern).addResourceLocations(location);
     }
 }

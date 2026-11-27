@@ -8,18 +8,14 @@ import org.springframework.data.repository.query.Param;
 
 public interface SystemNotificationRepository extends JpaRepository<SystemNotification, Integer> {
 
-    @Query("SELECT s FROM SystemNotification s WHERE s.targetRole = 'ALL' "
-            + "OR (s.targetRole = 'USER' AND s.customer.customerId = :customerId) "
-            + "ORDER BY s.createdAt DESC")
-    List<SystemNotification> findForCustomer(@Param("customerId") Integer customerId, Pageable pageable);
+    @Query("SELECT s FROM SystemNotification s WHERE s.targetRole IN ('ALL', :accountType) "
+            + "OR (s.targetRole = 'USER' AND s.account.accountId = :accountId) "
+            + "ORDER BY s.createdAt DESC, s.notificationId DESC")
+    List<SystemNotification> findForAccount(
+            @Param("accountId") Integer accountId,
+            @Param("accountType") String accountType,
+            Pageable pageable);
 
     @Query("SELECT s FROM SystemNotification s WHERE s.targetRole = 'ALL' ORDER BY s.createdAt DESC")
     List<SystemNotification> findBroadcastAll(Pageable pageable);
-
-    @Query("SELECT s FROM SystemNotification s WHERE s.targetRole IN ('ALL', 'ADMIN') ORDER BY s.createdAt DESC")
-    List<SystemNotification> findForAdmin(Pageable pageable);
-
-    @Query("SELECT s FROM SystemNotification s WHERE s.targetRole IN ('ALL', 'STAFF', 'MANAGER') "
-            + "ORDER BY s.createdAt DESC")
-    List<SystemNotification> findForStaff(Pageable pageable);
 }

@@ -1,11 +1,9 @@
 import { useState, useEffect, useCallback, useRef, type FormEvent, type DragEvent } from 'react'
 import NavBar from '../../components/NavBar'
-import { useCustomerAuth } from '../../hooks/useCustomerAuth'
+import { useAuth } from '../../hooks/useAuth'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import styles from './FeedbackPage.module.css'
-
-/* ── Types ─────────────────────────────────────────────────────────────── */
 
 interface FeedbackResponse {
   success: boolean
@@ -23,39 +21,29 @@ interface UploadLimits {
   maxCount: number
 }
 
-/* ── Constants ─────────────────────────────────────────────────────────── */
-
-const NAME_PATTERN = /^[\p{L}]+(?:[\s'.-]+[\p{L}]+)*$/u
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 const FEEDBACK_TYPES = [
   { value: 'Suggestion', label: 'Suggestion for Improvement' },
-  { value: 'Staff Conduct', label: 'Staff Behavior (Positive or Negative)' },
+  { value: 'Wrong Fee', label: 'Fee / Pricing Discrepancy' },
   { value: 'Facility Condition', label: 'Cleanliness / Lighting / Maintenance' },
   { value: 'Other', label: 'Other Feedback' },
 ] as const
 
-/* ── Component ─────────────────────────────────────────────────────────── */
-
+/**
+ * Authenticated customer feedback submission page (no guest feedback mode).
+ */
 export default function CustomerFeedbackPage() {
-  const { customer, isAuthenticated, token } = useCustomerAuth()
+  const { account, token } = useAuth()
 
-  /* ── State ───────────────────────────────────────────────────────────── */
-  const [customerName, setCustomerName] = useState('')
-  const [email, setEmail] = useState('')
   const [feedbackType, setFeedbackType] = useState('')
   const [content, setContent] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [alert, setAlert] = useState<AlertState | null>(null)
-  const [nameError, setNameError] = useState(false)
-  const [emailError, setEmailError] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [uploadLimits, setUploadLimits] = useState<UploadLimits>({ maxSizeMb: 10, maxCount: 5 })
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  /* ── Fetch upload limits from public config ──────────────────────────── */
   useEffect(() => {
     fetch(apiUrl(ENDPOINTS.public.config))
       .then((res) => res.json())
@@ -65,31 +53,16 @@ export default function CustomerFeedbackPage() {
           maxCount: Number(cfg.FEEDBACK_ATTACHMENT_MAX_COUNT) || 5,
         })
       })
-      .catch(() => {
-        // Use defaults if config endpoint fails
-      })
+      .catch(() => {})
   }, [])
-
-  /* ── Autofill for authenticated users ────────────────────────────────── */
-  useEffect(() => {
-    if (isAuthenticated && customer) {
-      setCustomerName(customer.name || '')
-      setEmail(customer.email || '')
-    }
-  }, [isAuthenticated, customer])
-
-  /* ── File handlers ───────────────────────────────────────────────────── */
 
   const handleFileSelect = useCallback(
     (selected: FileList | null) => {
       if (!selected) return
       const incoming = Array.from(selected).filter(
-        (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
+        (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
       )
-      setFiles((prev) => {
-        const combined = [...prev, ...incoming].slice(0, uploadLimits.maxCount)
-        return combined
-      })
+      setFiles((prev) => [...prev, ...incoming].slice(0, uploadLimits.maxCount))
     },
     [uploadLimits.maxCount],
   )
@@ -117,41 +90,19 @@ export default function CustomerFeedbackPage() {
     [handleFileSelect],
   )
 
-  /* ── Submit handler ──────────────────────────────────────────────────── */
-
   const handleSubmit = useCallback(
     async (e: FormEvent) => {
       e.preventDefault()
       setAlert(null)
 
-      // Guest validation
-      if (!isAuthenticated) {
-        if (!customerName.trim() || !feedbackType || !content.trim()) {
-          setAlert({ type: 'warning', message: 'Please fill in all required fields before submitting.' })
-          return
-        }
-        if (!NAME_PATTERN.test(customerName.trim())) {
-          setNameError(true)
-          setAlert({ type: 'warning', message: 'Full Name must contain only letters, spaces, apostrophes, dots, or hyphens.' })
-          return
-        }
-        if (!email.trim()) {
-          setAlert({ type: 'warning', message: 'Email is required for guest submissions.' })
-          return
-        }
-        if (!EMAIL_PATTERN.test(email.trim())) {
-          setEmailError(true)
-          setAlert({ type: 'warning', message: 'Please enter a valid email address.' })
-          return
-        }
-      } else {
-        if (!feedbackType || !content.trim()) {
-          setAlert({ type: 'warning', message: 'Please select an issue type and provide a description.' })
-          return
-        }
+      if (!feedbackType || content.trim().length < 10) {
+        setAlert({
+          type: 'warning',
+          message: 'Please select a feedback type and write at least 10 characters.',
+        })
+        return
       }
 
-      // File size validation
       const maxSizeBytes = uploadLimits.maxSizeMb * 1024 * 1024
       const oversized = files.find((f) => f.size > maxSizeBytes)
       if (oversized) {
@@ -163,46 +114,30 @@ export default function CustomerFeedbackPage() {
       }
 
       setSubmitting(true)
-
       try {
         const formData = new FormData()
-
-        if (isAuthenticated) {
-          formData.append('feedbackType', feedbackType)
-          formData.append('content', content.trim())
-        } else {
-          formData.append('customerName', customerName.trim())
-          formData.append('email', email.trim())
-          formData.append('feedbackType', feedbackType)
-          formData.append('content', content.trim())
-        }
-
+        formData.append('feedbackType', feedbackType)
+        formData.append('content', content.trim())
         files.forEach((file) => formData.append('attachments', file))
 
         const headers: Record<string, string> = {}
-        if (isAuthenticated && token) {
-          headers['Authorization'] = `Bearer ${token}`
-        }
+        if (token) headers.Authorization = `Bearer ${token}`
 
-        const res = await fetch(apiUrl(isAuthenticated ? ENDPOINTS.customer.feedback : ENDPOINTS.public.feedback), {
+        const res = await fetch(apiUrl(ENDPOINTS.customer.feedback), {
           method: 'POST',
           headers,
+          credentials: 'same-origin',
           body: formData,
         })
 
         const data: FeedbackResponse = await res.json()
-
         if (res.ok && data.success) {
           setFeedbackType('')
           setContent('')
           setFiles([])
-          if (!isAuthenticated) {
-            setCustomerName('')
-            setEmail('')
-          }
           setAlert({
             type: 'success',
-            message: `✓ Your feedback has been submitted (ID #${data.feedbackId}). A confirmation email is on its way. Our staff will review it shortly.`,
+            message: `Your feedback has been submitted (ID #${data.feedbackId}). Our team will review it shortly.`,
           })
         } else {
           setAlert({
@@ -219,98 +154,41 @@ export default function CustomerFeedbackPage() {
         setSubmitting(false)
       }
     },
-    [
-      customerName, email, feedbackType, content, files, isAuthenticated, token, uploadLimits,
-    ],
+    [feedbackType, content, files, token, uploadLimits],
   )
-
-  /* ── Render ──────────────────────────────────────────────────────────── */
 
   return (
     <div className={styles.page}>
       <NavBar />
 
       <div className={`sp-route-content ${styles.container}`}>
-        {/* Header */}
         <div className="text-center mb-4">
           <div className={styles.headingIcon}>💬</div>
           <h1 className="fw-bold mb-1" style={{ fontSize: '1.7rem', letterSpacing: '-0.02em' }}>
             Submit Feedback
           </h1>
-          <p className="text-muted mx-auto" style={{ maxWidth: 360, fontSize: '0.88rem' }}>
-            Share suggestions, compliments, or service feedback with the parking management team.
+          <p className="text-muted mx-auto" style={{ maxWidth: 380, fontSize: '0.88rem' }}>
+            Share suggestions or report facility issues directly to the SmartParking administration team.
           </p>
         </div>
 
-        {/* Alert */}
         {alert && (
           <div className={`alert alert-${alert.type} mb-4`} role="alert" style={{ borderRadius: 12, fontSize: '0.88rem' }}>
             {alert.message}
           </div>
         )}
 
-        {/* Authenticated identity card */}
-        {isAuthenticated && customer && (
+        {account && (
           <div className={styles.authInfoCard}>
             <span className="fw-semibold">👤 Submitting as:</span>{' '}
-            {customer.name || 'Account Holder'}
+            {account.name || 'Customer'}
             <br />
-            <small className="text-muted">{customer.email || ''}</small>
+            <small className="text-muted">{account.email || ''}</small>
           </div>
         )}
 
-        {/* Feedback form card */}
         <div className={styles.feedbackCard}>
           <form onSubmit={handleSubmit} noValidate>
-            {/* Guest fields */}
-            {!isAuthenticated && (
-              <>
-                <div className="row g-3 mb-3">
-                  <div className="col-md-12">
-                    <label className="form-label fw-semibold" htmlFor="customerName" style={{ fontSize: '0.8rem' }}>
-                      Full Name <span className="text-danger">*</span>
-                    </label>
-                    <input
-                      id="customerName"
-                      type="text"
-                      className={`form-control${nameError ? ' is-invalid' : ''}`}
-                      placeholder="e.g. Nguyen Van A"
-                      value={customerName}
-                      onChange={(e) => { setCustomerName(e.target.value); if (nameError) setNameError(false) }}
-                      onBlur={() => {
-                        const v = customerName.trim()
-                        if (v.length > 0 && !NAME_PATTERN.test(v)) setNameError(true)
-                      }}
-                      required
-                    />
-                    {nameError && <div className="invalid-feedback">Name must contain only letters, spaces, apostrophes, dots, or hyphens.</div>}
-                  </div>
-                </div>
-                <div className="row g-3 mb-3">
-                  <div className="col-md-12">
-                    <label className="form-label fw-semibold" htmlFor="email" style={{ fontSize: '0.8rem' }}>
-                      Email <span className="text-danger">*</span>
-                    </label>
-                    <input
-                      id="email"
-                      type="email"
-                      className={`form-control${emailError ? ' is-invalid' : ''}`}
-                      placeholder="your@email.com"
-                      value={email}
-                      onChange={(e) => { setEmail(e.target.value); if (emailError) setEmailError(false) }}
-                      onBlur={() => {
-                        const v = email.trim()
-                        if (v.length > 0 && !EMAIL_PATTERN.test(v)) setEmailError(true)
-                      }}
-                      required
-                    />
-                    {emailError && <div className="invalid-feedback">Please enter a valid email (e.g. your@email.com).</div>}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* Issue type — shown for both flows */}
             <div className="mb-3">
               <label className="form-label fw-semibold" htmlFor="feedbackType" style={{ fontSize: '0.8rem' }}>
                 Feedback Type <span className="text-danger">*</span>
@@ -329,7 +207,6 @@ export default function CustomerFeedbackPage() {
               </select>
             </div>
 
-            {/* Description */}
             <div className="mb-3">
               <label className="form-label fw-semibold" htmlFor="content" style={{ fontSize: '0.8rem' }}>
                 Describe Your Feedback <span className="text-danger">*</span>
@@ -338,17 +215,13 @@ export default function CustomerFeedbackPage() {
                 id="content"
                 className="form-control"
                 rows={5}
-                placeholder="Please describe what happened in as much detail as possible..."
+                placeholder="Please describe what happened in as much detail as possible (min 10 characters)..."
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 required
               />
-              <div className="text-muted mt-1" style={{ fontSize: '0.75rem' }}>
-                The more detail you provide, the easier it is for staff to help you.
-              </div>
             </div>
 
-            {/* File upload zone */}
             <div className="mb-4">
               <label className="form-label fw-semibold" style={{ fontSize: '0.8rem' }}>
                 📎 Attachments <span className="text-muted fw-normal">(optional, max {uploadLimits.maxCount} files, {uploadLimits.maxSizeMb} MB each)</span>
@@ -375,17 +248,12 @@ export default function CustomerFeedbackPage() {
                 onChange={(e) => handleFileSelect(e.target.files)}
               />
 
-              {/* Preview grid */}
               {files.length > 0 && (
                 <div className={styles.previewGrid}>
                   {files.map((file, idx) => (
                     <div key={`${file.name}-${idx}`} className={styles.previewItem}>
                       {file.type.startsWith('image/') ? (
-                        <img
-                          src={URL.createObjectURL(file)}
-                          alt={file.name}
-                          className={styles.previewImage}
-                        />
+                        <img src={URL.createObjectURL(file)} alt={file.name} className={styles.previewImage} />
                       ) : (
                         <div className={styles.previewVideo}>🎬</div>
                       )}
@@ -406,7 +274,6 @@ export default function CustomerFeedbackPage() {
               )}
             </div>
 
-            {/* Submit */}
             <div className="d-flex justify-content-between align-items-center">
               <span className="text-muted" style={{ fontSize: '0.78rem' }}>
                 <span className="text-danger">*</span> Required fields
@@ -418,16 +285,7 @@ export default function CustomerFeedbackPage() {
             </div>
           </form>
         </div>
-
-        {/* Footer note */}
-        <div className="text-center mt-4 text-muted" style={{ fontSize: '0.8rem' }}>
-          <i className="bi bi-shield-check me-1 text-success" />
-          Your information is only used to help resolve your report and will not be shared.
-        </div>
       </div>
     </div>
   )
 }
-
-
-

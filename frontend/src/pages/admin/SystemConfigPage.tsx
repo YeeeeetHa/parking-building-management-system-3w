@@ -18,6 +18,11 @@ const CONFIG_API = ENDPOINTS.systemConfig
 const PARAMETERS = [
   { key: 'FEEDBACK_ATTACHMENT_MAX_SIZE_MB', label: 'Feedback Attachment Max Size (MB)', description: 'Maximum file size for each image/video uploaded with customer feedback.', type: 'number', min: 1, max: 100 },
   { key: 'FEEDBACK_ATTACHMENT_MAX_COUNT', label: 'Feedback Attachment Max Count', description: 'Maximum number of files a customer can attach to a single feedback submission.', type: 'number', min: 1, max: 20 },
+  { key: 'PARKING_IMAGE_MAX_SIZE_MB', label: 'Parking Image Max Size (MB)', description: 'Maximum file size per photo uploaded for a parking plot listing.', type: 'number', min: 1, max: 50 },
+  { key: 'PROFILE_IMAGE_MAX_SIZE_MB', label: 'Profile Image Max Size (MB)', description: 'Maximum file size for an account profile picture.', type: 'number', min: 1, max: 50 },
+  { key: 'PARKING_IMAGE_MAX_COUNT', label: 'Parking Image Max Count', description: 'Maximum number of photos an owner can upload per parking plot.', type: 'number', min: 1, max: 20 },
+  { key: 'PARKING_IMAGE_ALLOWED_TYPES', label: 'Parking Image Allowed Types', description: 'Comma-separated raster image extensions allowed for parking photos (e.g. jpg,jpeg,png,webp).', type: 'text' },
+  { key: 'PROFILE_IMAGE_ALLOWED_TYPES', label: 'Profile Image Allowed Types', description: 'Comma-separated raster image extensions allowed for profile pictures (e.g. jpg,jpeg,png,webp).', type: 'text' },
 ] as const
 
 /* ── Component Definition ───────────────────────────────────────────────── */

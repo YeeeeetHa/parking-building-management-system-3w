@@ -10,12 +10,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 
 /**
- * Cookie, Bearer header, query-parameter token resolution, and cryptographic token generation.
+ * Unified {@code SP_AUTH} cookie, Bearer header, query-parameter token resolution, and token generation.
  */
 public final class AuthCookieSupport {
 
-    public static final String STAFF_AUTH_COOKIE = "SP_AUTH";
-    public static final String CUST_AUTH_COOKIE = "SP_CUST_AUTH";
+    public static final String AUTH_COOKIE = "SP_AUTH";
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Base64.Encoder URL_ENCODER = Base64.getUrlEncoder();
@@ -27,6 +26,10 @@ public final class AuthCookieSupport {
         byte[] bytes = new byte[32];
         SECURE_RANDOM.nextBytes(bytes);
         return URL_ENCODER.encodeToString(bytes);
+    }
+
+    public static String resolveToken(HttpServletRequest request) {
+        return resolveToken(request, AUTH_COOKIE);
     }
 
     public static String resolveToken(HttpServletRequest request, String cookieName) {

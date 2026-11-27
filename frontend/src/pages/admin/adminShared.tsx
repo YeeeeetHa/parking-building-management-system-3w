@@ -15,19 +15,13 @@ import {
 } from '../../motion/presets'
 
 const navItems = [
-  ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
-  ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
-  ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
-  ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
+  ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['admin']],
+  ['/admin/accounts', 'bi-people-fill', 'Account Directory', ['admin']],
+  ['/admin/parking-plots', 'bi-geo-alt-fill', 'Parking Plots', ['admin']],
+  ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['admin']],
+  ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['admin']],
   ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
-  ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
-] as const
-
-const staffNavItems = [
-  ['/staff/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager', 'staff', 'attendant']],
-  ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
-  ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
-  ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['manager', 'staff', 'attendant']],
+  ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin']],
 ] as const
 
 /* ── Component Definition ───────────────────────────────────── */
@@ -54,10 +48,9 @@ export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {})
   const role = session.role || session.staffRole || 'Signed in'
   const normalizedRole = role.trim().toLowerCase()
   const initial = name.trim().charAt(0).toUpperCase() || 'P'
-  const usesStaffNavigation = normalizedRole === 'staff' || normalizedRole === 'attendant'
-  const visibleNavItems = usesStaffNavigation
-    ? staffNavItems.filter(([, , , allowedRoles]) => allowedRoles.some((allowed) => allowed === normalizedRole))
-    : navItems.filter(([, , , allowedRoles]) => (allowedRoles as readonly string[]).some((allowed) => allowed === normalizedRole))
+  const visibleNavItems = navItems.filter(([, , , allowedRoles]) =>
+    (allowedRoles as readonly string[]).some((allowed) => allowed === normalizedRole)
+  )
 
   /* ── Effect Hook ───────────────────────────────────────────── */
   // Session ping once when the ops shell mounts — not on every tab change.
@@ -108,7 +101,7 @@ export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {})
   /* ── Event Handler ─────────────────────────────────────────── */
   // Handles the logout action, processes inputs and state
   async function logout() {
-    try { await requestJson(ENDPOINTS.auth.staff.logout, { method: 'POST' }) } catch { /* local logout still completes */ }
+    try { await requestJson(ENDPOINTS.auth.logout, { method: 'POST' }) } catch { /* local logout still completes */ }
     sessionStorage.clear()
     localStorage.clear()
     navigate('/login', { replace: true })
@@ -129,7 +122,7 @@ export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {})
   return <div className={`sp-admin-page ${sidebarCollapsed ? 'sp-sidebar-collapsed' : ''}`}>
     <aside className="sp-admin-sidebar">
       <div><div className="sp-brand"><div className="sp-brand-main"><div className="sp-brand-icon">P</div><div className="sp-brand-copy"><strong>SmartParking</strong><small>Management System</small></div></div><button type="button" className="sp-sidebar-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-pressed={sidebarCollapsed} onClick={toggleSidebar}><i className={`bi ${sidebarCollapsed ? 'bi-chevron-right' : 'bi-chevron-left'}`} /></button></div>
-        <nav className="sp-admin-nav" aria-label={usesStaffNavigation ? 'Staff navigation' : 'Admin navigation'}>{visibleNavItems.map(([to, icon, label]) => <NavLink key={to} to={to} title={sidebarCollapsed ? label : undefined} className={({ isActive }) => isActive ? 'active' : ''}><i className={`bi ${icon}`} /><span>{label}</span></NavLink>)}</nav>
+        <nav className="sp-admin-nav" aria-label="Admin navigation">{visibleNavItems.map(([to, icon, label]) => <NavLink key={to} to={to} title={sidebarCollapsed ? label : undefined} className={({ isActive }) => isActive ? 'active' : ''}><i className={`bi ${icon}`} /><span>{label}</span></NavLink>)}</nav>
       </div>
       <NavLink className="sp-account-link" to="/admin/profile" title={sidebarCollapsed ? 'Account' : undefined}><i className="bi bi-person-circle" /><span>Account</span></NavLink>
     </aside>

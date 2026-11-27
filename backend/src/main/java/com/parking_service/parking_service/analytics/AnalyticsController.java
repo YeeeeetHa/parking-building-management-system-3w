@@ -12,17 +12,17 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Staff dashboard and historical report analytics endpoints.
+ * Administrative dashboard and historical report analytics endpoints ({@code ROLE_ADMIN} only).
  */
 @RestController
 @RequestMapping("/api/v1")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AnalyticsController {
 
     private final AnalyticsService analyticsService;
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF', 'ATTENDANT')")
-    @GetMapping("/dashboard/staff")
+    @GetMapping({"/dashboard/staff", "/admin/dashboard"})
     public DashboardResponse staffDashboard(
             @RequestParam(name = "startDate", required = false) String startDate,
             @RequestParam(name = "endDate", required = false) String endDate,
@@ -31,7 +31,6 @@ public class AnalyticsController {
         return analyticsService.getDashboard(filter);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @GetMapping("/reports")
     public ReportResponse reports(
             @RequestParam(name = "startDate", required = false) String startDate,
@@ -44,7 +43,6 @@ public class AnalyticsController {
         return analyticsService.getReport(filter, compareMode, compareFirst, compareSecond);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @GetMapping("/reports/filters")
     public Map<String, Object> reportFilters() {
         return analyticsService.getFilterOptions();

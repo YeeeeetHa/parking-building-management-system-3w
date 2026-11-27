@@ -1,8 +1,7 @@
 package com.parking_service.parking_service.common.config;
 
-import com.parking_service.parking_service.common.security.CustomerTokenAuthenticationFilter;
+import com.parking_service.parking_service.common.security.AccountTokenAuthenticationFilter;
 import com.parking_service.parking_service.common.security.RedisSessionService;
-import com.parking_service.parking_service.common.security.StaffTokenAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
@@ -23,7 +22,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Dual-realm Spring Security configuration preserving legacy public, customer, and staff boundaries.
+ * Two-chain Spring Security configuration for unified {@code SP_AUTH} sessions and read-only public map access.
  */
 @Configuration
 @EnableMethodSecurity
@@ -31,7 +30,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private static final String UNAUTHORIZED_JSON =
-            "{\"success\":false,\"message\":\"Unauthorized\"}";
+            "{\"success\":false,\"error\":\"UNAUTHORIZED\",\"message\":\"Unauthorized\"}";
     private static final String FORBIDDEN_JSON =
             "{\"success\":false,\"error\":\"FORBIDDEN\",\"message\":\"You do not have permission to access this resource\"}";
 
@@ -42,38 +41,29 @@ public class SecurityConfig {
     @Order(1)
     public SecurityFilterChain publicAndAuthFilterChain(HttpSecurity http) throws Exception {
         return baseConfig(http)
-                .securityMatcher("/api/v1/auth/**", "/api/v1/public/**", "/uploads/**")
+                .securityMatcher(
+                        "/api/v1/auth/**",
+                        "/api/v1/public/parking-plots/**",
+                        "/api/v1/public/vehicle-types",
+                        "/api/v1/public/config",
+                        "/api/v1/public/health",
+                        "/uploads/**",
+                        "/storage/profile_image/**",
+                        "/storage/parking_image/**")
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .build();
     }
 
     @Bean
     @Order(2)
-    public SecurityFilterChain customerPortalFilterChain(HttpSecurity http) throws Exception {
-        return baseConfig(http)
-                .securityMatcher("/api/v1/customer/**")
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .anyRequest().hasRole("CUSTOMER"))
-                .addFilterBefore(
-                        new CustomerTokenAuthenticationFilter(sessionService),
-                        UsernamePasswordAuthenticationFilter.class)
-                .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((req, res, e) -> writeJson(res, 401, UNAUTHORIZED_JSON))
-                        .accessDeniedHandler((req, res, e) -> writeJson(res, 403, FORBIDDEN_JSON)))
-                .build();
-    }
-
-    @Bean
-    @Order(3)
-    public SecurityFilterChain staffApiFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
         return baseConfig(http)
                 .securityMatcher("/api/v1/**")
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(
-                        new StaffTokenAuthenticationFilter(sessionService),
+                        new AccountTokenAuthenticationFilter(sessionService),
                         UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> writeJson(res, 401, UNAUTHORIZED_JSON))

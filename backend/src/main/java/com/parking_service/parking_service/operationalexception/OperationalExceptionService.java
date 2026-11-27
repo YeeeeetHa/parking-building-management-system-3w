@@ -1,12 +1,12 @@
 package com.parking_service.parking_service.operationalexception;
 
+import com.parking_service.parking_service.account.Account;
+import com.parking_service.parking_service.account.AccountRepository;
 import com.parking_service.parking_service.audit.AuditLog;
 import com.parking_service.parking_service.audit.AuditLogService;
 import com.parking_service.parking_service.common.web.ApiException;
 import com.parking_service.parking_service.common.web.ApiResponses;
 import com.parking_service.parking_service.operationalexception.OperationalExceptionMapper.ExceptionItemDto;
-import com.parking_service.parking_service.staff.Staff;
-import com.parking_service.parking_service.staff.StaffRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +32,7 @@ public class OperationalExceptionService {
 
     private final OperationalExceptionRepository exceptionRepository;
     private final OperationalExceptionMapper mapper;
-    private final StaffRepository staffRepository;
+    private final AccountRepository accountRepository;
     private final AuditLogService auditLogService;
 
     @Transactional(readOnly = true)
@@ -80,13 +80,13 @@ public class OperationalExceptionService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getDetail(Integer id) {
-        OperationalException item = exceptionRepository.findWithStaffByExceptionId(id)
+        OperationalException item = exceptionRepository.findWithAccountByExceptionId(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Exception not found."));
         List<AuditLog> auditEntries = auditLogService.listForTarget("RefundException", String.valueOf(id));
         List<Map<String, Object>> timeline = auditEntries.stream()
                 .map(entry -> ApiResponses.obj(
                         "audit_id", entry.getAuditId(),
-                        "staff_id", entry.getStaff() != null ? entry.getStaff().getStaffId() : null,
+                        "account_id", entry.getAccount() != null ? entry.getAccount().getAccountId() : null,
                         "action", entry.getAction(),
                         "detail", entry.getDetail(),
                         "created_at", entry.getCreatedAt() != null
@@ -98,7 +98,7 @@ public class OperationalExceptionService {
 
     @Transactional
     public int createManual(
-            Integer staffId,
+            Integer accountId,
             String categoryRaw,
             String priorityRaw,
             String titleRaw,
@@ -132,7 +132,7 @@ public class OperationalExceptionService {
                 : exceptionTypeRaw.trim();
         String mappedStatus = mapStatus(statusRaw);
 
-        Staff createdBy = staffId == null ? null : staffRepository.findById(staffId).orElse(null);
+        Account createdBy = accountId == null ? null : accountRepository.findById(accountId).orElse(null);
         LocalDateTime now = LocalDateTime.now();
         OperationalException entity = OperationalException.builder()
                 .exceptionCategory(mappedCategory)
@@ -142,18 +142,18 @@ public class OperationalExceptionService {
                 .priority(priority.toUpperCase(Locale.ROOT))
                 .status(mappedStatus)
                 .retryCount(0)
-                .createdByStaff(createdBy)
+                .createdByAccount(createdBy)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
         entity = exceptionRepository.save(entity);
-        auditLogService.record(staffId, "EXCEPTION_CREATE", "RefundException",
+        auditLogService.record(accountId, "EXCEPTION_CREATE", "RefundException",
                 String.valueOf(entity.getExceptionId()), "category=" + category);
         return entity.getExceptionId();
     }
 
     @Transactional
-    public Map<String, Object> applyAction(Integer id, String actionRaw, String note, Integer handledByStaffId) {
+    public Map<String, Object> applyAction(Integer id, String actionRaw, String note, Integer handledByAccountId) {
         String action = actionRaw == null ? "" : actionRaw.trim().toLowerCase(Locale.ROOT);
         if (!oneOf(action, "acknowledge", "approve", "start", "hold",
                 "escalate", "retry", "resolve", "fail", "reject", "cancel", "reopen")) {
@@ -175,13 +175,13 @@ public class OperationalExceptionService {
             retryCount++;
         }
 
-        Staff handler = handledByStaffId == null ? null : staffRepository.findById(handledByStaffId).orElse(null);
+        Account handler = handledByAccountId == null ? null : accountRepository.findById(handledByAccountId).orElse(null);
         current.setStatus(nextStatus);
         current.setRetryCount(retryCount);
         if (note != null && !note.trim().isEmpty()) {
             current.setStaffNote(note.trim());
         }
-        current.setHandledByStaff(handler);
+        current.setHandledByAccount(handler);
         current.setUpdatedAt(LocalDateTime.now());
         current.setResolvedAt("RESOLVED".equals(nextStatus) ? LocalDateTime.now() : null);
         exceptionRepository.save(current);
@@ -190,7 +190,7 @@ public class OperationalExceptionService {
         if (note != null && !note.trim().isEmpty()) {
             auditDetail += ", note=" + note.trim();
         }
-        auditLogService.record(handledByStaffId, "EXCEPTION_" + action.toUpperCase(Locale.ROOT),
+        auditLogService.record(handledByAccountId, "EXCEPTION_" + action.toUpperCase(Locale.ROOT),
                 "RefundException", String.valueOf(id), auditDetail);
 
         return ApiResponses.ok(

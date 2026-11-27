@@ -1,8 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { LayoutGroup, motion, useReducedMotion } from 'framer-motion'
-import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
+import { apiUrl } from '../admin/adminApi'
+import { ENDPOINTS } from '../../api/endpoints'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import { pageEase } from '../../motion/presets'
 import { ThemeSwitcher } from '../../components/reusable'
@@ -67,13 +68,23 @@ export default function HomePage() {
   }, [])
 
   /* ── API hooks ──────────────────────────────────────────────── */
-  const { customer, isAuthenticated: isCustomerAuthenticated } = useCustomerAuth()
-  const { role: staffRole, isAuthenticated: isStaffAuthenticated } = useAuth()
-  const dashboardPath = staffRole === 'admin'
-    ? '/admin/staff-management'
-    : staffRole === 'staff' || staffRole === 'attendant'
-      ? '/staff/dashboard'
-      : '/admin/dashboard'
+  const { accountType, account, isAuthenticated, refreshAuth } = useAuth()
+  const dashboardPath = accountType === 'admin'
+    ? '/admin/dashboard'
+    : accountType === 'parking_owner'
+      ? '/owner/dashboard'
+      : '/customer/dashboard'
+
+  const handleSignOut = async () => {
+    setAvatarOpen(false)
+    try {
+      await fetch(apiUrl(ENDPOINTS.auth.logout), { method: 'POST', credentials: 'include' })
+    } catch {
+      // local session clears even if backend token already expired
+    }
+    clearAuth()
+    refreshAuth()
+  }
   const reduceMotion = useReducedMotion() === true
 
   /* ── Scroll spy ─────────────────────────────────────────────── */
@@ -287,47 +298,60 @@ export default function HomePage() {
             </button>
             {servicesOpen && (
               <div id="home-services-menu" className={styles.servicesMenu} role="menu">
-                {isStaffAuthenticated ? (
+                <Link to="/map" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                  <i className="bi bi-map me-2 text-success" />
+                  Parking Map
+                </Link>
+                {isAuthenticated ? (
                   <>
                     <Link to={dashboardPath} className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
                       <i className="bi bi-speedometer2 me-2 text-primary" />
-                      {staffRole === 'admin' ? 'Admin Console' : 'Staff Dashboard'}
+                      {accountType === 'admin' ? 'Admin Console' : accountType === 'parking_owner' ? 'Owner Portal' : 'Customer Portal'}
                     </Link>
-                    <Link to="/admin/profile" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      <i className="bi bi-person-circle me-2 text-secondary" />
-                      My Profile
-                    </Link>
-                    {staffRole === 'admin' && (
-                      <Link to="/admin/staff-management" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                        <i className="bi bi-people-fill me-2 text-info" />
-                        Staff Accounts
+                    {accountType === 'customer' && (
+                      <Link to="/customer/feedback" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                        <i className="bi bi-chat-dots me-2 text-secondary" />
+                        Submit Feedback
                       </Link>
                     )}
-                    <Link to="/privacy-policy" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      <i className="bi bi-shield-check me-2" />
-                      Privacy Policy
-                    </Link>
-                    <Link to="/terms-of-service" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      <i className="bi bi-file-earmark-text me-2" />
-                      Terms of Service
-                    </Link>
+                    {accountType === 'parking_owner' && (
+                      <Link to="/owner/parking-plots/new" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                        <i className="bi bi-plus-circle me-2 text-success" />
+                        Add Parking Plot
+                      </Link>
+                    )}
+                    {accountType === 'admin' && (
+                      <>
+                        <Link to="/admin/accounts" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                          <i className="bi bi-people-fill me-2 text-info" />
+                          Account Directory
+                        </Link>
+                        <Link to="/admin/parking-plots" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                          <i className="bi bi-geo-alt-fill me-2 text-warning" />
+                          Moderate Plots
+                        </Link>
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
-                    <Link to="/customer/dashboard" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      Customer Portal
+                    <Link to="/login" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Sign In
                     </Link>
-                    <Link to="/customer/feedback" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      Submit Feedback
+                    <Link to="/register?type=customer" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Register as Driver
                     </Link>
-                    <Link to="/privacy-policy" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      Privacy Policy
-                    </Link>
-                    <Link to="/terms-of-service" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      Terms of Service
+                    <Link to="/register?type=parking_owner" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Become a Parking Owner
                     </Link>
                   </>
                 )}
+                <Link to="/privacy-policy" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                  Privacy Policy
+                </Link>
+                <Link to="/terms-of-service" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                  Terms of Service
+                </Link>
               </div>
             )}
           </div>
@@ -336,11 +360,21 @@ export default function HomePage() {
 
         <div className={styles.navRight}>
           <ThemeSwitcher tone="dark-bar" compact />
-          {isCustomerAuthenticated && customer ? (
+          <Link to="/map" className={`${styles.btnLogin} ${styles.btnOutline}`} aria-label="Parking Map">
+            <i className="bi bi-map-fill" />
+            <span className={styles.navActionLabel}>Parking Map</span>
+          </Link>
+          {isAuthenticated && account ? (
             <>
-              <Link to="/customer/dashboard" className={`${styles.btnLogin} ${styles.btnSolid}`}>
+              <Link to={dashboardPath} className={`${styles.btnLogin} ${styles.btnSolid}`}>
                 <i className="bi bi-speedometer2 me-1" />
-                <span className={styles.navActionLabel}>Customer Dashboard</span>
+                <span className={styles.navActionLabel}>
+                  {accountType === 'admin'
+                    ? 'Admin Console'
+                    : accountType === 'parking_owner'
+                      ? 'Owner Portal'
+                      : 'My Dashboard'}
+                </span>
               </Link>
               <div
                 className={styles.indicatorContainer}
@@ -354,93 +388,17 @@ export default function HomePage() {
                   aria-label="Account options"
                   onClick={() => setAvatarOpen(prev => !prev)}
                 >
-                  {customer.name.charAt(0).toUpperCase() || 'C'}
+                  {(account.name || 'U').charAt(0).toUpperCase()}
                 </button>
                 {avatarOpen && (
                   <div className={styles.popover}>
                     <div className={styles.popoverHeader}>
                       <div className={styles.popoverAvatar}>
-                        {customer.name.charAt(0).toUpperCase() || 'C'}
+                        {(account.name || 'U').charAt(0).toUpperCase()}
                       </div>
                       <div className={styles.popoverMeta}>
-                        <strong>{customer.name}</strong>
-                        <small>{customer.email || 'Registered Driver'}</small>
-                      </div>
-                    </div>
-                    <div className={styles.popoverMenu}>
-                      <Link
-                        to="/customer/dashboard?tab=feedback"
-                        className={styles.menuItem}
-                        onClick={() => setAvatarOpen(false)}
-                      >
-                        <i className="bi bi-journal-check me-2 text-primary" />
-                        My Dashboard
-                      </Link>
-                      <Link
-                        to="/customer/dashboard?tab=settings"
-                        className={styles.menuItem}
-                        onClick={() => setAvatarOpen(false)}
-                      >
-                        <i className="bi bi-gear-fill me-2 text-secondary" />
-                        Profile Settings
-                      </Link>
-                      <button
-                        type="button"
-                        className={styles.menuItemDanger}
-                        onClick={() => {
-                          setAvatarOpen(false)
-                          clearCustomerAuth()
-                          window.location.reload()
-                        }}
-                      >
-                        <i className="bi bi-box-arrow-right me-2" />
-                        Sign Out
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : isStaffAuthenticated ? (
-            <>
-              <Link
-                to={dashboardPath}
-                className={`${styles.btnLogin} ${styles.btnSolid}`}
-              >
-                <i className="bi bi-shield-lock-fill me-1" />
-                <span className={styles.navActionLabel}>
-                  {staffRole === 'admin'
-                    ? 'Return to Admin Console'
-                    : staffRole === 'manager'
-                      ? 'Return to Manager Dashboard'
-                      : 'Return to Staff Dashboard'}
-                </span>
-              </Link>
-              <div
-                className={styles.indicatorContainer}
-                ref={avatarMenuRef}
-                onMouseEnter={handleAvatarMouseEnter}
-                onMouseLeave={handleAvatarMouseLeave}
-              >
-                <button
-                  type="button"
-                  className={styles.profileAvatarBtn}
-                  aria-label="Staff options"
-                  onClick={() => setAvatarOpen(prev => !prev)}
-                >
-                  <i className="bi bi-shield-check" />
-                </button>
-                {avatarOpen && (
-                  <div className={styles.popover}>
-                    <div className={styles.popoverHeader}>
-                      <div className={styles.popoverAvatar}>
-                        <i className="bi bi-shield-lock-fill" />
-                      </div>
-                      <div className={styles.popoverMeta}>
-                        <strong>Staff Console</strong>
-                        <small className="text-uppercase fw-bold" style={{ color: 'var(--sp-link)' }}>
-                          Role: {staffRole}
-                        </small>
+                        <strong>{account.name}</strong>
+                        <small>{account.email}</small>
                       </div>
                     </div>
                     <div className={styles.popoverMenu}>
@@ -450,34 +408,42 @@ export default function HomePage() {
                         onClick={() => setAvatarOpen(false)}
                       >
                         <i className="bi bi-speedometer2 me-2 text-primary" />
-                        {staffRole === 'admin' ? 'Admin Console' : 'Staff Dashboard'}
+                        {accountType === 'admin' ? 'Admin Console' : accountType === 'parking_owner' ? 'Owner Portal' : 'My Dashboard'}
                       </Link>
-                      <Link
-                        to="/admin/profile"
-                        className={styles.menuItem}
-                        onClick={() => setAvatarOpen(false)}
-                      >
-                        <i className="bi bi-person-circle me-2 text-secondary" />
-                        My Profile
-                      </Link>
-                      {staffRole === 'admin' && (
+                      {accountType === 'customer' && (
                         <Link
-                          to="/admin/staff-management"
+                          to="/customer/dashboard?tab=settings"
                           className={styles.menuItem}
                           onClick={() => setAvatarOpen(false)}
                         >
-                          <i className="bi bi-people-fill me-2 text-info" />
-                          Staff Accounts
+                          <i className="bi bi-gear-fill me-2 text-secondary" />
+                          Profile Settings
+                        </Link>
+                      )}
+                      {accountType === 'parking_owner' && (
+                        <Link
+                          to="/owner/account-setup"
+                          className={styles.menuItem}
+                          onClick={() => setAvatarOpen(false)}
+                        >
+                          <i className="bi bi-building-gear me-2 text-secondary" />
+                          Business Setup
+                        </Link>
+                      )}
+                      {accountType === 'admin' && (
+                        <Link
+                          to="/admin/profile"
+                          className={styles.menuItem}
+                          onClick={() => setAvatarOpen(false)}
+                        >
+                          <i className="bi bi-person-circle me-2 text-secondary" />
+                          My Profile
                         </Link>
                       )}
                       <button
                         type="button"
                         className={styles.menuItemDanger}
-                        onClick={() => {
-                          setAvatarOpen(false)
-                          clearAuth()
-                          window.location.reload()
-                        }}
+                        onClick={() => void handleSignOut()}
                       >
                         <i className="bi bi-box-arrow-right me-2" />
                         Sign Out
@@ -489,13 +455,13 @@ export default function HomePage() {
             </>
           ) : (
             <>
-              <Link to="/customer/login" className={`${styles.btnLogin} ${styles.btnSolid}`} aria-label="Customer Login">
+              <Link to="/login" className={`${styles.btnLogin} ${styles.btnSolid}`} aria-label="Sign In">
                 <i className="bi bi-person-fill" />
-                <span className={styles.navActionLabel}>Customer Login</span>
+                <span className={styles.navActionLabel}>Sign In</span>
               </Link>
-              <Link to="/login" className={`${styles.btnLogin} ${styles.btnOutline}`} aria-label="Staff Login">
-                <i className="bi bi-shield-lock-fill" />
-                <span className={styles.navActionLabel}>Staff Login</span>
+              <Link to="/register" className={`${styles.btnLogin} ${styles.btnOutline}`} aria-label="Register">
+                <i className="bi bi-person-plus-fill" />
+                <span className={styles.navActionLabel}>Register</span>
               </Link>
             </>
           )}
@@ -518,57 +484,45 @@ export default function HomePage() {
               platform built for modern parking operations.
             </p>
             <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
-              {isStaffAuthenticated ? (
-                staffRole === 'admin' ? (
+              <Link to="/map" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                <i className="bi bi-map-fill" /> Explore Parking Map
+              </Link>
+              {isAuthenticated ? (
+                accountType === 'admin' ? (
                   <>
-                    <Link to="/admin/staff-management" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                      <i className="bi bi-people-fill" /> Staff Management
+                    <Link to="/admin/accounts" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-people-fill" /> Account Directory
                     </Link>
-                    <Link to="/admin/audit-logs" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                      <i className="bi bi-journal-text" /> System Audit Logs
-                    </Link>
-                    <Link to="/admin/system-config" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-gear-fill" /> System Config
+                    <Link to="/admin/parking-plots" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-geo-alt-fill" /> Moderate Plots
                     </Link>
                   </>
-                ) : staffRole === 'manager' ? (
+                ) : accountType === 'parking_owner' ? (
                   <>
-                    <Link to="/admin/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                      <i className="bi bi-speedometer2" /> Management Dashboard
+                    <Link to="/owner/dashboard" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-building" /> My Parking Plots
                     </Link>
-                    <Link to="/admin/customers" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                      <i className="bi bi-person-badge-fill" /> Customer Accounts
+                    <Link to="/owner/parking-plots/new" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-plus-circle" /> Add Parking Plot
                     </Link>
                   </>
                 ) : (
                   <>
-                    <Link to="/staff/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                      <i className="bi bi-speedometer2" /> Staff Dashboard
+                    <Link to="/customer/dashboard" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-speedometer2" /> My Dashboard
                     </Link>
-                    <Link to="/staff/blacklist" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                      <i className="bi bi-person-fill-slash" /> Blacklist &amp; Reports
-                    </Link>
-                    <Link to="/admin/customer-feedback" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-chat-dots-fill" /> Customer Feedback
+                    <Link to="/customer/feedback" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-chat-dots-fill" /> Submit Feedback
                     </Link>
                   </>
                 )
-              ) : isCustomerAuthenticated ? (
-                <>
-                  <Link to="/customer/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-speedometer2" /> My Dashboard
-                  </Link>
-                  <Link to="/customer/feedback" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                    <i className="bi bi-chat-dots-fill" /> Submit Feedback
-                  </Link>
-                </>
               ) : (
                 <>
-                  <Link to="/customer/entry" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-person-badge" /> Customer Portal
+                  <Link to="/register?type=customer" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                    <i className="bi bi-person-plus" /> Driver Sign Up
                   </Link>
-                  <Link to="/customer/feedback" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                    <i className="bi bi-chat-dots-fill" /> Submit Feedback
+                  <Link to="/register?type=parking_owner" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                    <i className="bi bi-building-add" /> List Your Parking Plot
                   </Link>
                 </>
               )}

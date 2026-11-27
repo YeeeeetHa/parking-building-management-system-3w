@@ -1,11 +1,9 @@
 package com.parking_service.parking_service.notification;
 
-import com.parking_service.parking_service.common.security.CustomerPrincipal;
-import com.parking_service.parking_service.common.security.StaffPrincipal;
+import com.parking_service.parking_service.common.security.AccountPrincipal;
 import com.parking_service.parking_service.common.web.ApiException;
 import com.parking_service.parking_service.common.web.ApiResponses;
 import com.parking_service.parking_service.common.web.FlexiblePayload;
-import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Customer and staff notification endpoints.
+ * Unified notification endpoints across {@code CUSTOMER}, {@code PARKING_OWNER}, and {@code ADMIN}.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -29,48 +27,33 @@ public class NotificationController {
 
     private final NotificationService notificationService;
 
-    @GetMapping("/customer/notifications")
-    public Map<String, Object> listCustomerNotifications(
-            @AuthenticationPrincipal CustomerPrincipal principal,
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'PARKING_OWNER', 'ADMIN')")
+    @GetMapping({"/me/notifications", "/customer/notifications"})
+    public Map<String, Object> listMyNotifications(
+            @AuthenticationPrincipal AccountPrincipal principal,
             @RequestParam(name = "limit", required = false) String limitRaw) {
-        return notificationService.listNotifications("CUSTOMER", principal.customerId(), parseLimit(limitRaw));
+        return notificationService.listNotifications(
+                principal.accountType(), principal.accountId(), parseLimit(limitRaw));
     }
 
-    @PostMapping("/customer/notifications/read-all")
-    public Map<String, Object> markAllCustomerRead(@AuthenticationPrincipal CustomerPrincipal principal) {
-        notificationService.markAllAsRead("CUSTOMER", principal.customerId());
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'PARKING_OWNER', 'ADMIN')")
+    @PostMapping({"/me/notifications/read-all", "/customer/notifications/read-all"})
+    public Map<String, Object> markAllRead(@AuthenticationPrincipal AccountPrincipal principal) {
+        notificationService.markAllAsRead(principal.accountType(), principal.accountId());
         return ApiResponses.ok("message", "All marked as read");
     }
 
-    @PostMapping("/customer/notifications/{id}/read")
-    public Map<String, Object> markOneCustomerRead(@PathVariable("id") String idRaw) {
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'PARKING_OWNER', 'ADMIN')")
+    @PostMapping({"/me/notifications/{id}/read", "/customer/notifications/{id}/read"})
+    public Map<String, Object> markOneRead(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable("id") String idRaw) {
         int id = parseNotificationId(idRaw);
-        boolean ok = notificationService.markOneAsRead(id);
+        boolean ok = notificationService.markOneAsRead(id, principal.accountId());
         return ApiResponses.envelope(ok);
     }
 
-    @GetMapping("/me/notifications")
-    public Map<String, Object> listStaffNotifications(
-            @AuthenticationPrincipal StaffPrincipal principal,
-            @RequestParam(name = "limit", required = false) String limitRaw) {
-        String role = normalizeStaffRole(principal.role());
-        return notificationService.listNotifications(role, null, parseLimit(limitRaw));
-    }
-
-    @PostMapping("/me/notifications/read-all")
-    public Map<String, Object> markAllStaffRead(@AuthenticationPrincipal StaffPrincipal principal) {
-        notificationService.markAllAsRead(normalizeStaffRole(principal.role()), null);
-        return ApiResponses.ok("message", "All marked as read");
-    }
-
-    @PostMapping("/me/notifications/{id}/read")
-    public Map<String, Object> markOneStaffRead(@PathVariable("id") String idRaw) {
-        int id = parseNotificationId(idRaw);
-        boolean ok = notificationService.markOneAsRead(id);
-        return ApiResponses.envelope(ok);
-    }
-
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/notifications")
     public ResponseEntity<Map<String, Object>> createAnnouncement(
             @FlexiblePayload AnnouncementRequest payload) {
@@ -80,12 +63,6 @@ public class NotificationController {
                 payload.targetRole(),
                 payload.eventType());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok("notificationId", id));
-    }
-
-    private String normalizeStaffRole(String role) {
-        return (role != null && !role.trim().isEmpty())
-                ? role.trim().toUpperCase(Locale.ROOT)
-                : "STAFF";
     }
 
     private int parseLimit(String limitParam) {
@@ -107,7 +84,7 @@ public class NotificationController {
             }
             return val;
         } catch (Exception ex) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid notification ID");
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "INVALID_ID", "Invalid notification ID");
         }
     }
 

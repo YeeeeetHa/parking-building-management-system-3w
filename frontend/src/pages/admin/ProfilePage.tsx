@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { clearAuth, requestJson } from './adminApi'
+import { apiUrl, clearAuth, requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
+import { setOwnerProfileCompleted, useAuth } from '../../hooks/useAuth'
 import { Button } from '../../components/reusable'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
@@ -11,17 +12,19 @@ interface ProfileData {
   message?: string
   name: string
   phone: string
-  role: string
-  staff_id: string
+  role?: string
+  accountType?: string
+  accountId?: number
+  staff_id?: string
+  profilePicture?: string
   success: boolean
 }
 
-// Formats staff role tokens for user presentation (mapping legacy attendant to Staff)
 const normalizeRole = (role: string) => {
   const raw = String(role || '').trim().toLowerCase()
   if (!raw) return '-'
-  if (raw === 'attendant' || raw === 'staff') return 'Staff'
-  if (raw === 'manager') return 'Manager'
+  if (raw === 'parking_owner') return 'Parking Owner'
+  if (raw === 'customer') return 'Customer'
   if (raw === 'admin') return 'Admin'
   return raw.charAt(0).toUpperCase() + raw.slice(1)
 }
@@ -32,10 +35,9 @@ const normalizeRole = (role: string) => {
 // Defines the ProfilePage component, managing its local state and rendering
 export default function ProfilePage() {
   const navigate = useNavigate()
+  const { refreshAuth } = useAuth()
   /* ── State Initialization ───────────────────────────────────────────────── */
 
-  // Staff profile identity and contact information state
-  // Holds the state for profile and tracks its changes
   const [profile, setProfile] = useState<ProfileData>({
     success: true,
     staff_id: '',
@@ -43,7 +45,10 @@ export default function ProfilePage() {
     role: '',
     phone: '',
     email: '',
+    profilePicture: '',
   })
+
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
   // Separate form state for handling account password updates
   // Holds the state for passwords and tracks its changes
@@ -193,7 +198,7 @@ export default function ProfilePage() {
 
   const handleLogout = async () => {
     try {
-      await requestJson(ENDPOINTS.auth.staff.logout, { method: 'POST' })
+      await requestJson(ENDPOINTS.auth.logout, { method: 'POST' })
     } catch {
       // A local sign-out must still complete if the server session already expired.
     }
@@ -231,9 +236,9 @@ export default function ProfilePage() {
 
           <div className="row g-3">
             <div className="col-md-4">
-              <div className="text-uppercase small fw-bold text-muted mb-1">Staff ID</div>
+              <div className="text-uppercase small fw-bold text-muted mb-1">Account ID</div>
               <div className="bg-light border rounded px-3 py-2 fw-semibold">
-                {profile.staff_id || '-'}
+                {profile.staff_id || (profile.accountId ? String(profile.accountId) : '-')}
               </div>
             </div>
             <div className="col-md-4">
@@ -245,8 +250,67 @@ export default function ProfilePage() {
             <div className="col-md-4">
               <div className="text-uppercase small fw-bold text-muted mb-1">Role</div>
               <div className="bg-light border rounded px-3 py-2 fw-semibold">
-                {normalizeRole(profile.role)}
+                {normalizeRole(profile.role || profile.accountType || '')}
               </div>
+            </div>
+          </div>
+
+          <hr className="my-4" style={{ borderStyle: 'dashed', borderColor: '#d5e2ea' }} />
+
+          <div className="d-flex flex-wrap align-items-center gap-3 mb-3">
+            {profile.profilePicture ? (
+              <img
+                src={apiUrl(profile.profilePicture)}
+                alt={profile.name || 'Profile'}
+                style={{ width: 56, height: 56, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--sp-line)' }}
+              />
+            ) : (
+              <div
+                className="d-inline-flex align-items-center justify-content-center rounded-circle bg-success-subtle text-success fw-bold"
+                style={{ width: 56, height: 56, fontSize: '1.2rem' }}
+              >
+                {(profile.name || 'A').charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <div className="fw-bold mb-1">Profile Picture</div>
+              <label className="btn btn-sm btn-outline-success fw-semibold" style={{ cursor: 'pointer' }}>
+                <i className="bi bi-camera me-1" />
+                {uploadingAvatar ? 'Uploading...' : 'Change Avatar'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="d-none"
+                  disabled={uploadingAvatar}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    setUploadingAvatar(true)
+                    setAlert(null)
+                    try {
+                      const fd = new FormData()
+                      fd.append('file', file)
+                      const res = await requestJson<{ success: boolean; profilePicture: string; account?: any }>(
+                        ENDPOINTS.me.profilePicture,
+                        { method: 'POST', body: fd }
+                      )
+                      setProfile((prev) => ({ ...prev, profilePicture: res.profilePicture || prev.profilePicture }))
+                      if (res.account) {
+                        setOwnerProfileCompleted(Boolean(res.account.profileCompleted), res.account)
+                        refreshAuth()
+                      }
+                      setAlert({ message: 'Profile picture updated.', type: 'success' })
+                    } catch (err) {
+                      setAlert({
+                        message: err instanceof Error ? err.message : 'Unable to upload profile picture.',
+                        type: 'danger',
+                      })
+                    } finally {
+                      setUploadingAvatar(false)
+                    }
+                  }}
+                />
+              </label>
             </div>
           </div>
 

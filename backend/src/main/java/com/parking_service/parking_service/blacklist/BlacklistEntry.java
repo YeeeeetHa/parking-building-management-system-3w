@@ -1,7 +1,6 @@
 package com.parking_service.parking_service.blacklist;
 
-import com.parking_service.parking_service.customer.Customer;
-import com.parking_service.parking_service.staff.Staff;
+import com.parking_service.parking_service.account.Account;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -47,8 +46,8 @@ public class BlacklistEntry {
     private String status = "ACTIVE";
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id", referencedColumnName = "customer_id")
-    private Customer customer;
+    @JoinColumn(name = "subject_account_id", referencedColumnName = "account_id")
+    private Account subjectAccount;
 
     @Column(name = "subject_name", length = 100)
     private String subjectName;
@@ -65,13 +64,13 @@ public class BlacklistEntry {
     @Column(name = "evidence_url", length = 500)
     private String evidenceUrl;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "reported_by_staff_id", referencedColumnName = "staff_id")
-    private Staff reportedByStaff;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "reported_by_account_id", referencedColumnName = "account_id", nullable = false)
+    private Account reportedByAccount;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "reviewed_by_staff_id", referencedColumnName = "staff_id")
-    private Staff reviewedByStaff;
+    @JoinColumn(name = "reviewed_by_account_id", referencedColumnName = "account_id")
+    private Account reviewedByAccount;
 
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;

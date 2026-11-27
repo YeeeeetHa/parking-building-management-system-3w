@@ -61,6 +61,8 @@ public class AppProperties {
     @Setter
     public static class Storage {
         private String uploadDir = "./uploads";
+        private String profileImageDir = "../storage/profile_image";
+        private String parkingImageDir = "../storage/parking_image";
     }
 
     @Getter

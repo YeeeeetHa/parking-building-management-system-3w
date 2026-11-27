@@ -1,6 +1,7 @@
 package com.parking_service.parking_service.feedback;
 
 import com.parking_service.parking_service.common.config.AppProperties;
+import com.parking_service.parking_service.common.web.ApiException;
 import com.parking_service.parking_service.systemconfig.SystemConfigService;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -33,9 +35,32 @@ public class FeedbackStorageService {
         if (files == null || files.isEmpty()) {
             return;
         }
+        List<MultipartFile> nonEmpty = files.stream()
+                .filter(f -> f != null && !f.isEmpty())
+                .toList();
+        if (nonEmpty.isEmpty()) {
+            return;
+        }
         int maxCount = Math.min(20, systemConfigService.getIntValue("FEEDBACK_ATTACHMENT_MAX_COUNT", 5, 1));
+        if (nonEmpty.size() > maxCount) {
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "MAX_ATTACHMENTS_EXCEEDED",
+                    "You can upload at most " + maxCount + " attachments.");
+        }
         long maxMb = Math.min(100L, systemConfigService.getLongValue("FEEDBACK_ATTACHMENT_MAX_SIZE_MB", 10L, 1L));
         long maxSizeBytes = maxMb * 1024L * 1024L;
+
+        for (MultipartFile file : nonEmpty) {
+            String mimeType = file.getContentType();
+            if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/"))
+                    || mimeType.contains("svg")) {
+                throw ApiException.withErrorKey(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
+                        "Only image or video attachments are supported.");
+            }
+            if (file.getSize() > maxSizeBytes) {
+                throw ApiException.withErrorKey(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE",
+                        "Attachment exceeds maximum allowed size of " + maxMb + " MB.");
+            }
+        }
 
         Path rootDir = Path.of(appProperties.getStorage().getUploadDir())
                 .toAbsolutePath()
@@ -49,26 +74,12 @@ public class FeedbackStorageService {
             throw new IllegalStateException("Unable to prepare upload directory.", ex);
         }
 
-        int count = 0;
-        for (MultipartFile file : files) {
-            if (count >= maxCount) {
-                break;
-            }
-            if (file == null || file.isEmpty()) {
-                continue;
-            }
+        for (MultipartFile file : nonEmpty) {
             String originalName = file.getOriginalFilename();
-            if (originalName == null || originalName.isBlank()) {
-                continue;
-            }
-            String cleanOriginal = Path.of(originalName).getFileName().toString().trim();
+            String cleanOriginal = (originalName == null || originalName.isBlank())
+                    ? "attachment"
+                    : Path.of(originalName).getFileName().toString().trim();
             String mimeType = file.getContentType();
-            if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/"))) {
-                continue;
-            }
-            if (file.getSize() > maxSizeBytes) {
-                continue;
-            }
 
             String ext = "";
             int dotIdx = cleanOriginal.lastIndexOf('.');
@@ -97,7 +108,6 @@ public class FeedbackStorageService {
                     .uploadedAt(LocalDateTime.now())
                     .build();
             attachmentRepository.save(entity);
-            count++;
         }
     }
 }

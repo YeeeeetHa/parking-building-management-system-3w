@@ -1394,3 +1394,36 @@ code {
   color: #86efac;
 }
 }
+
+/* ── Leaflet Map & SmartParking Price Pills ───────────────────────────── */
+@import "leaflet/dist/leaflet.css";
+
+.sp-map-price-pill {
+  background: #ffffff;
+  color: #10231b;
+  border: 2px solid #15803d;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(16, 35, 27, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.sp-map-price-pill:hover {
+  transform: scale(1.06);
+  background: #dcfce7;
+}
+
+.sp-map-price-pill-active {
+  background: #15803d;
+  color: #ffffff;
+  border-color: #072114;
+  transform: scale(1.12);
+  z-index: 600 !important;
+}

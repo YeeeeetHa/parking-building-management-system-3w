@@ -98,7 +98,7 @@ export default function AccountPasswordResetPage() {
       body.append("email", accountEmail)
       body.append("name", username)
 
-      const data = await requestJson<{ success: boolean; dev_otp?: string }>(ENDPOINTS.auth.staff.forgotPassword, {
+      const data = await requestJson<{ success: boolean; dev_otp?: string }>(ENDPOINTS.auth.forgotPassword, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString()
@@ -135,7 +135,7 @@ export default function AccountPasswordResetPage() {
       body.append("email", accountEmail)
       body.append("otp", cleanOtp)
 
-      const data = await requestJson<{ success: boolean; reset_token?: string }>(ENDPOINTS.auth.staff.verifyOtp, {
+      const data = await requestJson<{ success: boolean; reset_token?: string }>(ENDPOINTS.auth.verifyOtp, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString()
@@ -178,7 +178,7 @@ export default function AccountPasswordResetPage() {
       body.append("token", resetToken)
       body.append("newPassword", newPassword)
 
-      await requestJson(ENDPOINTS.auth.staff.resetPassword, {
+      await requestJson(ENDPOINTS.auth.resetPassword, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString()

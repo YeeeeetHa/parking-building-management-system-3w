@@ -1,48 +1,73 @@
 const enc = (value: string | number) => encodeURIComponent(String(value))
 
 /**
- * Centralized v1 backend endpoint definitions and resource path builders.
+ * Centralized v1 backend endpoint definitions for Unified Account, Owner Setup, Interactive Map, and Admin Console.
  */
 export const ENDPOINTS = {
   auth: {
-    staff: {
-      login: '/api/v1/auth/staff/login',
-      google: '/api/v1/auth/staff/google',
-      logout: '/api/v1/auth/staff/logout',
-      refresh: '/api/v1/auth/staff/refresh',
-      forgotPassword: '/api/v1/auth/staff/forgot-password',
-      verifyOtp: '/api/v1/auth/staff/verify-otp',
-      resetPassword: '/api/v1/auth/staff/reset-password',
-    },
-    customer: {
-      login: '/api/v1/auth/customer/login',
-      register: '/api/v1/auth/customer/register',
-      registerOtp: '/api/v1/auth/customer/register/otp',
-      google: '/api/v1/auth/customer/google',
-      nonce: '/api/v1/auth/customer/nonce',
-      forgotPassword: '/api/v1/auth/customer/forgot-password',
-      verifyOtp: '/api/v1/auth/customer/verify-otp',
-      resetPassword: '/api/v1/auth/customer/reset-password',
-    },
+    login: '/api/v1/auth/login',
+    register: '/api/v1/auth/register',
+    registerOtp: '/api/v1/auth/register/otp',
+    google: '/api/v1/auth/google',
+    nonce: '/api/v1/auth/nonce',
+    me: '/api/v1/auth/me',
+    refresh: '/api/v1/auth/refresh',
+    logout: '/api/v1/auth/logout',
+    forgotPassword: '/api/v1/auth/forgot-password',
+    verifyOtp: '/api/v1/auth/verify-otp',
+    resetPassword: '/api/v1/auth/reset-password',
   },
   public: {
+    health: '/api/v1/public/health',
     config: '/api/v1/public/config',
-    blacklistCheck: '/api/v1/public/blacklist-check',
-    feedback: '/api/v1/public/feedback',
+    vehicleTypes: '/api/v1/public/vehicle-types',
+    parkingPlots: {
+      list: '/api/v1/public/parking-plots',
+      byId: (plotId: string | number) => `/api/v1/public/parking-plots/${enc(plotId)}`,
+      calculateFee: (plotId: string | number) => `/api/v1/public/parking-plots/${enc(plotId)}/calculate-fee`,
+    },
+  },
+  geocode: {
+    forward: '/api/v1/geocode',
+    reverse: '/api/v1/geocode/reverse',
+  },
+  me: {
+    profile: '/api/v1/me/profile',
+    profilePicture: '/api/v1/me/profile/picture',
+    password: '/api/v1/me/password',
+    notifications: '/api/v1/me/notifications',
+    markNotificationRead: (id: string | number) => `/api/v1/me/notifications/${enc(id)}/read`,
+    markAllNotificationsRead: '/api/v1/me/notifications/read-all',
   },
   customer: {
     profile: '/api/v1/customer/profile',
     profileEmailOtp: '/api/v1/customer/profile/email-otp',
     password: '/api/v1/customer/password',
     feedback: '/api/v1/customer/feedback',
-    notifications: '/api/v1/customer/notifications',
-  },
-  me: {
-    profile: '/api/v1/me/profile',
-    password: '/api/v1/me/password',
     notifications: '/api/v1/me/notifications',
-    markNotificationRead: (id: string | number) => `/api/v1/me/notifications/${enc(id)}/read`,
-    markAllNotificationsRead: '/api/v1/me/notifications/read-all',
+  },
+  owner: {
+    profile: '/api/v1/owner/profile',
+    parkingPlots: {
+      list: '/api/v1/owner/parking-plots',
+      byId: (plotId: string | number) => `/api/v1/owner/parking-plots/${enc(plotId)}`,
+      status: (plotId: string | number) => `/api/v1/owner/parking-plots/${enc(plotId)}/status`,
+      photos: (plotId: string | number) => `/api/v1/owner/parking-plots/${enc(plotId)}/photos`,
+      deletePhoto: (plotId: string | number, photoId: string | number) =>
+        `/api/v1/owner/parking-plots/${enc(plotId)}/photos/${enc(photoId)}`,
+    },
+  },
+  admin: {
+    accounts: {
+      root: '/api/v1/admin/accounts',
+      byId: (accountId: string | number) => `/api/v1/admin/accounts/${enc(accountId)}`,
+      status: (accountId: string | number) => `/api/v1/admin/accounts/${enc(accountId)}/status`,
+      blacklist: (accountId: string | number) => `/api/v1/admin/accounts/${enc(accountId)}/blacklist`,
+    },
+    parkingPlots: {
+      list: '/api/v1/admin/parking-plots',
+      moderate: (plotId: string | number) => `/api/v1/admin/parking-plots/${enc(plotId)}/moderate`,
+    },
   },
   blacklist: {
     root: '/api/v1/blacklist',
@@ -56,20 +81,10 @@ export const ENDPOINTS = {
     acknowledge: (id: string | number) => `/api/v1/feedback/${enc(id)}/acknowledge`,
     resolve: (id: string | number) => `/api/v1/feedback/${enc(id)}/resolve`,
   },
-  customers: {
-    root: '/api/v1/customers',
-    byId: (id: string | number) => `/api/v1/customers/${enc(id)}`,
-    status: (id: string | number) => `/api/v1/customers/${enc(id)}/status`,
-    blacklist: (id: string | number) => `/api/v1/customers/${enc(id)}/blacklist`,
-  },
-  staff: {
-    root: '/api/v1/staff',
-    byId: (id: string | number) => `/api/v1/staff/${enc(id)}`,
-    lock: (id: string | number) => `/api/v1/staff/${enc(id)}/lock`,
-  },
   systemConfig: '/api/v1/system-config',
   dashboard: {
     staff: '/api/v1/dashboard/staff',
+    admin: '/api/v1/admin/dashboard',
   },
   auditLogs: '/api/v1/audit-logs',
 } as const

@@ -9,7 +9,7 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 
 /**
- * Read-only PostgreSQL native analytics repository matching legacy {@code AnalyticsJpaController}.
+ * Read-only PostgreSQL native analytics repository against unified {@code account} and governance tables.
  */
 @Repository
 public class AnalyticsRepository {
@@ -19,14 +19,17 @@ public class AnalyticsRepository {
 
     public Object[] fetchSystemTotals() {
         List<?> rows = em.createNativeQuery(
-                "SELECT (SELECT COUNT(*) FROM customer), (SELECT COUNT(*) FROM staff)")
+                "SELECT "
+                + "(SELECT COUNT(*) FROM account WHERE account_type = 'CUSTOMER'), "
+                + "(SELECT COUNT(*) FROM account WHERE account_type IN ('ADMIN', 'PARKING_OWNER'))")
                 .getResultList();
         return rows.isEmpty() ? new Object[]{0, 0} : (Object[]) rows.get(0);
     }
 
     public int countCustomersCreatedBetween(LocalDateTime start, LocalDateTime endExclusive) {
         return toInt(singleScalar(
-                "SELECT COUNT(*) FROM customer c WHERE c.created_at >= ?1 AND c.created_at < ?2",
+                "SELECT COUNT(*) FROM account a WHERE a.account_type = 'CUSTOMER' "
+                + "AND a.created_at >= ?1 AND a.created_at < ?2",
                 Timestamp.valueOf(start), Timestamp.valueOf(endExclusive)));
     }
 
@@ -52,16 +55,16 @@ public class AnalyticsRepository {
         Query q = em.createNativeQuery(
                 "SELECT event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
                 + "SELECT 'AUDIT-' || CAST(al.audit_id AS varchar(20)) AS event_id, "
-                + "CASE WHEN al.staff_id IS NULL THEN 'SYSTEM' ELSE 'STAFF' END AS source_type, al.action AS action_name, "
+                + "CASE WHEN al.account_id IS NULL THEN 'SYSTEM' ELSE 'STAFF' END AS source_type, al.action AS action_name, "
                 + "COALESCE(al.target_type,'') AS target_type, COALESCE(al.target_id,'') AS target_id, "
                 + "REPLACE(al.action, '_', ' ') AS title, COALESCE(al.detail,'') AS detail, "
-                + "COALESCE(NULLIF(st.name,''),'System') AS actor, TO_CHAR(al.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at "
-                + "FROM audit_log al LEFT JOIN staff st ON st.staff_id = al.staff_id "
+                + "COALESCE(NULLIF(acc.name,''),'System') AS actor, TO_CHAR(al.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at "
+                + "FROM audit_log al LEFT JOIN account acc ON acc.account_id = al.account_id "
                 + "WHERE al.created_at >= ?1 AND al.created_at < ?2 UNION ALL "
                 + "SELECT 'NOTICE-' || CAST(sn.notification_id AS varchar(20)), 'SYSTEM', sn.event_type, "
                 + "COALESCE(sn.entity_type,''), COALESCE(CAST(sn.entity_id AS varchar(80)),''), sn.title, COALESCE(sn.body,''), "
                 + "'System', TO_CHAR(sn.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM system_notification sn "
-                + "WHERE UPPER(sn.target_role) IN ('ALL','STAFF','MANAGER','ADMIN','USER') "
+                + "WHERE UPPER(sn.target_role) IN ('ALL','CUSTOMER','PARKING_OWNER','ADMIN','USER') "
                 + "AND sn.created_at >= ?3 AND sn.created_at < ?4) activity ORDER BY created_at DESC LIMIT 100");
         q.setParameter(1, startTs);
         q.setParameter(2, endTs);
@@ -73,11 +76,11 @@ public class AnalyticsRepository {
     @SuppressWarnings("unchecked")
     public List<Object[]> fetchCustomerCreatedActivities(LocalDateTime start, LocalDateTime endExclusive) {
         Query q = em.createNativeQuery(
-                "SELECT 'CUSTOMER-' || CAST(c.customer_id AS varchar(20)), 'USER', "
-                + "'CUSTOMER_ACCOUNT_CREATED', 'Customer', CAST(c.customer_id AS varchar(20)), "
-                + "'Customer account created', CONCAT(c.name, ' (', COALESCE(c.email, 'guest'), ')'), c.name, "
-                + "TO_CHAR(c.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM customer c "
-                + "WHERE c.created_at >= ?1 AND c.created_at < ?2 ORDER BY c.created_at DESC LIMIT 100");
+                "SELECT 'ACCOUNT-' || CAST(a.account_id AS varchar(20)), 'USER', "
+                + "'ACCOUNT_CREATED', a.account_type, CAST(a.account_id AS varchar(20)), "
+                + "'Account created', CONCAT(a.name, ' (', a.email, ')'), a.name, "
+                + "TO_CHAR(a.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM account a "
+                + "WHERE a.created_at >= ?1 AND a.created_at < ?2 ORDER BY a.created_at DESC LIMIT 100");
         q.setParameter(1, Timestamp.valueOf(start));
         q.setParameter(2, Timestamp.valueOf(endExclusive));
         return q.getResultList();

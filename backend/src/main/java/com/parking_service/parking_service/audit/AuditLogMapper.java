@@ -12,8 +12,8 @@ public interface AuditLogMapper {
     @Mapping(target = "targetId", expression = "java(ApiResponses.str(entry.getTargetId()))")
     @Mapping(target = "detail", expression = "java(ApiResponses.str(entry.getDetail()))")
     @Mapping(target = "createdAt", expression = "java(ApiResponses.fmtDirDate(entry.getCreatedAt()))")
-    @Mapping(target = "staffName", expression = "java(entry.getStaff() != null ? ApiResponses.str(entry.getStaff().getName()) : \"\")")
-    @Mapping(target = "staffEmail", expression = "java(entry.getStaff() != null ? ApiResponses.str(entry.getStaff().getEmail()) : \"\")")
+    @Mapping(target = "staffName", expression = "java(entry.getAccount() != null ? ApiResponses.str(entry.getAccount().getName()) : \"\")")
+    @Mapping(target = "staffEmail", expression = "java(entry.getAccount() != null ? ApiResponses.str(entry.getAccount().getEmail()) : \"\")")
     AuditLogItemDto toDirectoryItem(AuditLog entry);
 
     record AuditLogItemDto(

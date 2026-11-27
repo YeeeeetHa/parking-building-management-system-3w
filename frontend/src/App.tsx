@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import PublicOnlyRoute from './components/PublicOnlyRoute'
+import OwnerProfileGuard from './components/OwnerProfileGuard'
 import PageTransition from './components/PageTransition'
 import ErrorBoundary from './components/ErrorBoundary'
 import ThemeProvider from './context/ThemeContext'
@@ -16,26 +17,30 @@ import RegisterPage from './pages/auth/RegisterPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 
+// Map Page
+import ParkingMapPage from './pages/map/ParkingMapPage'
+
+// Owner Pages
+import OwnerLayout from './pages/owner/OwnerLayout'
+import OwnerAccountSetupPage from './pages/owner/OwnerAccountSetupPage'
+import OwnerDashboardPage from './pages/owner/OwnerDashboardPage'
+import ParkingPlotFormPage from './pages/owner/ParkingPlotFormPage'
+
 // Admin Pages
 import AdminDashboardPage from './pages/admin/DashboardPage'
-import AdminStaffManagementPage from './pages/admin/StaffManagementPage'
+import AdminAccountManagementPage from './pages/admin/AccountManagementPage'
+import AdminParkingPlotModerationPage from './pages/admin/ParkingPlotModerationPage'
 import AdminCustomerFeedbackPage from './pages/admin/CustomerFeedbackPage'
 import AdminSystemConfigPage from './pages/admin/SystemConfigPage'
 import AdminProfilePage from './pages/admin/ProfilePage'
 import AdminAccountPasswordResetPage from './pages/admin/AccountPasswordResetPage'
-import AdminCustomerManagementPage from './pages/admin/CustomerManagementPage'
 import AdminAuditLogPage from './pages/admin/AuditLogPage'
 
 // Customer Pages
 import CustomerFeedbackPage from './pages/customer/FeedbackPage'
-import CustomerEntryPage from './pages/customer/CustomerEntryPage'
-import CustomerLoginPage from './pages/customer/CustomerLoginPage'
-import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
-import CustomerVerifyEmailPage from './pages/customer/CustomerVerifyEmailPage'
 import CustomerDashboardPage from './pages/customer/CustomerDashboardPage'
 
-// Staff Pages
-import StaffDashboardPage from './pages/staff/DashboardPage'
+// Moderation / Blacklist Page
 import StaffBlacklistPage from './pages/staff/BlacklistPage'
 
 // Public Pages
@@ -53,32 +58,30 @@ import AccessDeniedPage from './pages/public/AccessDeniedPage'
  */
 const PAGE_TITLES: Record<string, string> = {
   '/': 'SmartParking',
+  '/map': 'Parking Map — SmartParking',
+  '/parking-map': 'Parking Map — SmartParking',
   '/privacy-policy': 'Privacy Policy',
   '/terms-of-service': 'Terms of Service',
   '/terms': 'Terms of Service',
   '/access-denied': 'Access Denied',
-  '/login': 'Staff Login',
-  '/register': 'Register Account',
+  '/login': 'Sign In — SmartParking',
+  '/register': 'Create Account — SmartParking',
   '/forgot-password': 'Forgot Password',
   '/reset-password': 'Reset Password',
   '/customer/feedback': 'Customer Feedback',
-  '/customer/entry': 'Customer Portal',
-  '/customer/login': 'Customer Login',
-  '/customer/register': 'Customer Sign Up',
-  '/customer/verify-email': 'Verify Your Email',
   '/customer/dashboard': 'Customer Dashboard',
-  '/customer-entry': 'Customer Portal',
-  '/Customer_Portal': 'Customer Portal',
-  '/customer/index': 'Customer Portal',
+  '/owner/account-setup': 'Owner Business Setup',
+  '/owner/dashboard': 'Owner Parking Plots',
+  '/owner/parking-plots/new': 'Create Parking Plot',
   '/admin/dashboard': 'System Overview',
-  '/admin/customers': 'Customer Accounts Management',
-  '/admin/staff-management': 'Staff Management',
+  '/admin/accounts': 'Account Directory',
+  '/admin/parking-plots': 'Parking Plot Moderation',
   '/staff/blacklist': 'Customer Blacklist',
   '/admin/customer-feedback': 'Customer Feedback Management',
   '/admin/system-config': 'System Configuration',
+  '/admin/audit-logs': 'System Audit Logs',
   '/admin/profile': 'Profile',
   '/admin/account-password-reset': 'Change Password',
-  '/staff/dashboard': 'Staff Dashboard',
 }
 
 function PageTitle() {
@@ -96,9 +99,6 @@ const STANDALONE_THEME_ROUTES = new Set([
   '/register',
   '/forgot-password',
   '/reset-password',
-  '/customer/login',
-  '/customer/register',
-  '/customer/verify-email',
   '/access-denied',
 ])
 
@@ -142,12 +142,14 @@ function AppRoutes() {
         <Routes location={location}>
         {/* ── Public Unauthenticated Routes ───────────────────────── */}
         <Route path="/" element={<HomePage />} />
+        <Route path="/map" element={<ParkingMapPage />} />
+        <Route path="/parking-map" element={<ParkingMapPage />} />
         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
         <Route path="/terms-of-service" element={<TermsOfServicePage />} />
         <Route path="/terms" element={<TermsOfServicePage />} />
         <Route path="/access-denied" element={<AccessDeniedPage />} />
 
-        {/* ── Guest Only Authentication Routes ───────────────────────── */}
+        {/* ── Authentication Routes ───────────────────────── */}
         <Route
           path="/login"
           element={
@@ -163,6 +165,10 @@ function AppRoutes() {
               <RegisterPage />
             </PublicOnlyRoute>
           }
+        />
+        <Route
+          path="/owner/register"
+          element={<Navigate to="/register?type=parking_owner" replace />}
         />
         <Route
           path="/forgot-password"
@@ -181,21 +187,72 @@ function AppRoutes() {
           }
         />
 
-        {/* ── Customer Portal Routes (Public Access) ───────────────────────── */}
-        <Route path="/customer/feedback" element={<CustomerFeedbackPage />} />
-        <Route path="/customer/entry" element={<CustomerEntryPage />} />
-        <Route path="/customer/login" element={<CustomerLoginPage />} />
-        <Route path="/customer/register" element={<CustomerRegisterPage />} />
-        <Route path="/customer/verify-email" element={<CustomerVerifyEmailPage />} />
-        <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
-        <Route path="/customer-entry" element={<CustomerEntryPage />} />
-        <Route path="/Customer_Portal" element={<CustomerEntryPage />} />
-        <Route path="/customer/index" element={<CustomerEntryPage />} />
+        {/* ── Legacy Auth/Portal Redirects ───────────────────────── */}
+        <Route path="/customer/login" element={<Navigate to="/login" replace />} />
+        <Route path="/customer/register" element={<Navigate to="/register?type=customer" replace />} />
+        <Route path="/customer/verify-email" element={<Navigate to="/register?type=customer" replace />} />
+        <Route path="/customer/entry" element={<Navigate to="/customer/dashboard" replace />} />
+        <Route path="/customer-entry" element={<Navigate to="/customer/dashboard" replace />} />
+        <Route path="/Customer_Portal" element={<Navigate to="/customer/dashboard" replace />} />
+        <Route path="/customer/index" element={<Navigate to="/customer/dashboard" replace />} />
+
+        {/* ── Authenticated Customer Routes ───────────────────────── */}
+        <Route
+          path="/customer/feedback"
+          element={
+            <ProtectedRoute allowedRoles={['customer']}>
+              <CustomerFeedbackPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/customer/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['customer']}>
+              <CustomerDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ── Authenticated Parking Owner Portal Routes ───────────────────────── */}
+        <Route
+          element={
+            <ProtectedRoute allowedRoles={['parking_owner']}>
+              <OwnerLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/owner/account-setup" element={<OwnerAccountSetupPage />} />
+          <Route
+            path="/owner/dashboard"
+            element={
+              <OwnerProfileGuard>
+                <OwnerDashboardPage />
+              </OwnerProfileGuard>
+            }
+          />
+          <Route
+            path="/owner/parking-plots/new"
+            element={
+              <OwnerProfileGuard>
+                <ParkingPlotFormPage />
+              </OwnerProfileGuard>
+            }
+          />
+          <Route
+            path="/owner/parking-plots/:plotId/edit"
+            element={
+              <OwnerProfileGuard>
+                <ParkingPlotFormPage />
+              </OwnerProfileGuard>
+            }
+          />
+        </Route>
 
         <Route
           path="/admin/account-password-reset"
           element={
-            <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
+            <ProtectedRoute allowedRoles={['admin', 'parking_owner', 'customer']}>
               <AdminAccountPasswordResetPage />
             </ProtectedRoute>
           }
@@ -203,83 +260,22 @@ function AppRoutes() {
 
         <Route
           element={
-            <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
+            <ProtectedRoute allowedRoles={['admin']}>
               <AdminLayout />
             </ProtectedRoute>
           }
         >
-          <Route
-            path="/admin/dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['manager']}>
-                <AdminDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/staff-management"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <AdminStaffManagementPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/customers"
-            element={
-              <ProtectedRoute allowedRoles={['manager']}>
-                <AdminCustomerManagementPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/customer-feedback"
-            element={
-              <ProtectedRoute allowedRoles={['manager', 'staff']}>
-                <AdminCustomerFeedbackPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/system-config"
-            element={
-              <ProtectedRoute allowedRoles={['admin', 'manager']}>
-                <AdminSystemConfigPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/audit-logs"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <AdminAuditLogPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/profile"
-            element={
-              <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
-                <AdminProfilePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-                <StaffDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/blacklist"
-            element={
-              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-                <StaffBlacklistPage />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+          <Route path="/admin/accounts" element={<AdminAccountManagementPage />} />
+          <Route path="/admin/parking-plots" element={<AdminParkingPlotModerationPage />} />
+          <Route path="/admin/staff-management" element={<Navigate to="/admin/accounts" replace />} />
+          <Route path="/admin/customers" element={<Navigate to="/admin/accounts?accountType=CUSTOMER" replace />} />
+          <Route path="/admin/customer-feedback" element={<AdminCustomerFeedbackPage />} />
+          <Route path="/admin/system-config" element={<AdminSystemConfigPage />} />
+          <Route path="/admin/audit-logs" element={<AdminAuditLogPage />} />
+          <Route path="/admin/profile" element={<AdminProfilePage />} />
+          <Route path="/staff/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
+          <Route path="/staff/blacklist" element={<StaffBlacklistPage />} />
         </Route>
         {/* ── Fallback Route ───────────────────────── */}
         {/* Catches any unknown URLs and redirects backwards to the public homepage */}

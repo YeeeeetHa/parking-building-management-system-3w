@@ -1,6 +1,6 @@
 package com.parking_service.parking_service.operationalexception;
 
-import com.parking_service.parking_service.staff.Staff;
+import com.parking_service.parking_service.account.Account;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -78,12 +78,12 @@ public class OperationalException {
     private String staffNote;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by_staff_id", referencedColumnName = "staff_id")
-    private Staff createdByStaff;
+    @JoinColumn(name = "created_by_account_id", referencedColumnName = "account_id")
+    private Account createdByAccount;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "handled_by_staff_id", referencedColumnName = "staff_id")
-    private Staff handledByStaff;
+    @JoinColumn(name = "handled_by_account_id", referencedColumnName = "account_id")
+    private Account handledByAccount;
 
     @Builder.Default
     @Column(name = "created_at", nullable = false)

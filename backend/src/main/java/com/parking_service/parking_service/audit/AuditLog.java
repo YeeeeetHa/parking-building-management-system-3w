@@ -1,6 +1,6 @@
 package com.parking_service.parking_service.audit;
 
-import com.parking_service.parking_service.staff.Staff;
+import com.parking_service.parking_service.account.Account;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -38,8 +38,8 @@ public class AuditLog {
     private Integer auditId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "staff_id", referencedColumnName = "staff_id")
-    private Staff staff;
+    @JoinColumn(name = "account_id", referencedColumnName = "account_id")
+    private Account account;
 
     @Column(name = "action", nullable = false, length = 80)
     private String action;

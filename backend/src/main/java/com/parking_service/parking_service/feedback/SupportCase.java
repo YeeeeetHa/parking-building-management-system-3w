@@ -1,7 +1,6 @@
 package com.parking_service.parking_service.feedback;
 
-import com.parking_service.parking_service.customer.Customer;
-import com.parking_service.parking_service.staff.Staff;
+import com.parking_service.parking_service.account.Account;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -24,7 +23,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Customer or guest feedback entry mapped to {@code support_case}.
+ * Authenticated customer feedback entry mapped to {@code support_case}.
  */
 @Entity
 @Table(name = "support_case")
@@ -46,18 +45,9 @@ public class SupportCase {
     @Column(name = "case_category", nullable = false, length = 10)
     private String caseCategory = "FEEDBACK";
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id", referencedColumnName = "customer_id")
-    private Customer customer;
-
-    @Column(name = "guest_name", length = 100)
-    private String guestName;
-
-    @Column(name = "guest_email", length = 100)
-    private String guestEmail;
-
-    @Column(name = "guest_plate", length = 20)
-    private String guestPlate;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "account_id", referencedColumnName = "account_id", nullable = false)
+    private Account account;
 
     @Column(name = "case_type", nullable = false, length = 40)
     private String caseType;
@@ -77,8 +67,8 @@ public class SupportCase {
     private String staffNote;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "handled_by_staff_id", referencedColumnName = "staff_id")
-    private Staff handledByStaff;
+    @JoinColumn(name = "handled_by_account_id", referencedColumnName = "account_id")
+    private Account handledByAccount;
 
     @Builder.Default
     @Column(name = "created_at", nullable = false)
@@ -96,10 +86,10 @@ public class SupportCase {
     private List<CaseAttachment> attachments = new ArrayList<>();
 
     public String getCustomerDisplayName() {
-        return customer != null && customer.getName() != null ? customer.getName() : guestName;
+        return account != null ? account.getName() : "";
     }
 
     public String getCustomerDisplayEmail() {
-        return customer != null && customer.getEmail() != null ? customer.getEmail() : guestEmail;
+        return account != null ? account.getEmail() : "";
     }
 }

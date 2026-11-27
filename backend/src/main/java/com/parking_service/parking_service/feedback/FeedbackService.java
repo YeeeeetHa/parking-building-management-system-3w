@@ -1,15 +1,13 @@
 package com.parking_service.parking_service.feedback;
 
+import com.parking_service.parking_service.account.Account;
+import com.parking_service.parking_service.account.AccountRepository;
+import com.parking_service.parking_service.account.AccountType;
 import com.parking_service.parking_service.common.mail.MailService;
-import com.parking_service.parking_service.common.validation.InputPatterns;
 import com.parking_service.parking_service.common.web.ApiException;
 import com.parking_service.parking_service.common.web.ApiResponses;
-import com.parking_service.parking_service.customer.Customer;
-import com.parking_service.parking_service.customer.CustomerRepository;
 import com.parking_service.parking_service.feedback.FeedbackMapper.AttachmentDto;
 import com.parking_service.parking_service.feedback.FeedbackMapper.FeedbackItemDto;
-import com.parking_service.parking_service.staff.Staff;
-import com.parking_service.parking_service.staff.StaffRepository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -29,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Feedback submission, customer history, and staff triage service.
+ * Authenticated customer feedback submission, history, and admin triage service.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,37 +40,43 @@ public class FeedbackService {
 
     private final SupportCaseRepository supportCaseRepository;
     private final CaseAttachmentRepository attachmentRepository;
-    private final CustomerRepository customerRepository;
-    private final StaffRepository staffRepository;
+    private final AccountRepository accountRepository;
     private final FeedbackStorageService storageService;
     private final FeedbackMapper feedbackMapper;
     private final MailService mailService;
 
     @Transactional
     public Integer submitFeedback(
-            boolean requireCustomerAuth,
-            Integer resolvedCustomerId,
-            String customerNameRaw,
-            String emailRaw,
+            Integer accountId,
             String feedbackTypeRaw,
             String contentRaw,
             List<MultipartFile> attachments) {
-        Customer customer = resolvedCustomerId == null
-                ? null
-                : customerRepository.findById(resolvedCustomerId).orElse(null);
-
-        if (requireCustomerAuth && (resolvedCustomerId == null || customer == null)) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Customer sign-in is required.");
+        if (accountId == null) {
+            throw ApiException.withErrorKey(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Customer sign-in is required.");
+        }
+        Account account = accountRepository.findById(accountId).orElse(null);
+        if (account == null || !"ACTIVE".equalsIgnoreCase(account.getStatus())) {
+            throw ApiException.withErrorKey(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Customer sign-in is required.");
+        }
+        if (account.getAccountType() != AccountType.CUSTOMER) {
+            throw ApiException.withErrorKey(HttpStatus.FORBIDDEN, "FORBIDDEN", "Only customer accounts can submit feedback.");
         }
 
-        String customerName = blankToNull(customerNameRaw);
-        String email = blankToNull(emailRaw);
         String feedbackType = blankToNull(feedbackTypeRaw);
         String content = blankToNull(contentRaw);
+        if (feedbackType == null || feedbackType.length() > 40) {
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Feedback type is required and must not exceed 40 characters.");
+        }
+        if (content == null || content.length() < 10 || content.length() > 2000) {
+            throw ApiException.withErrorKey(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Feedback content must be between 10 and 2000 characters.");
+        }
 
         LocalDateTime now = LocalDateTime.now();
         SupportCase entity = SupportCase.builder()
                 .caseCategory("FEEDBACK")
+                .account(account)
                 .caseType(feedbackType)
                 .content(content)
                 .priority("MEDIUM")
@@ -80,31 +84,6 @@ public class FeedbackService {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-
-        if (customer != null) {
-            entity.setCustomer(customer);
-            if (feedbackType == null || content == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Issue type and description are required.");
-            }
-        } else {
-            entity.setGuestName(customerName);
-            entity.setGuestEmail(email);
-            if (customerName == null || feedbackType == null || content == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Full name, issue type, and description are required.");
-            }
-            if (!InputPatterns.isValidVietnameseName(customerName)) {
-                throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Customer name must contain only letters, spaces, apostrophes, dots, or hyphens.");
-            }
-            if (email == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Email is required for guest feedback submissions.");
-            }
-            if (!InputPatterns.isValidEmail(email)) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid email address format.");
-            }
-        }
 
         SupportCase saved = supportCaseRepository.save(entity);
         storageService.saveAttachments(saved, attachments);
@@ -116,13 +95,13 @@ public class FeedbackService {
     }
 
     @Transactional(readOnly = true)
-    public List<FeedbackItemDto> listForCustomer(Integer customerId) {
-        if (customerId == null) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Customer sign-in is required.");
+    public List<FeedbackItemDto> listForCustomer(Integer accountId) {
+        if (accountId == null) {
+            throw ApiException.withErrorKey(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Customer sign-in is required.");
         }
         List<SupportCase> items = supportCaseRepository
-                .findByCaseCategoryIgnoreCaseAndCustomerCustomerIdOrderByCreatedAtDescCaseIdDesc(
-                        "FEEDBACK", customerId);
+                .findByCaseCategoryIgnoreCaseAndAccountAccountIdOrderByCreatedAtDescCaseIdDesc(
+                        "FEEDBACK", accountId);
         return mapWithAttachments(items);
     }
 
@@ -168,7 +147,7 @@ public class FeedbackService {
     }
 
     @Transactional
-    public Map<String, Object> acknowledge(Integer feedbackId, Integer staffId) {
+    public Map<String, Object> acknowledge(Integer feedbackId, Integer adminAccountId) {
         SupportCase feedback = supportCaseRepository
                 .findWithDetailsByCaseIdAndCaseCategoryIgnoreCase(feedbackId, "FEEDBACK")
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Feedback not found."));
@@ -177,9 +156,9 @@ public class FeedbackService {
             throw new ApiException(HttpStatus.CONFLICT, "Only Open feedback can be marked as received.");
         }
 
-        Staff staff = staffId == null ? null : staffRepository.findById(staffId).orElse(null);
+        Account admin = adminAccountId == null ? null : accountRepository.findById(adminAccountId).orElse(null);
         feedback.setStatus(STATUS_PROCESSING);
-        feedback.setHandledByStaff(staff);
+        feedback.setHandledByAccount(admin);
         feedback.setUpdatedAt(LocalDateTime.now());
         supportCaseRepository.save(feedback);
 
@@ -188,7 +167,7 @@ public class FeedbackService {
     }
 
     @Transactional
-    public Map<String, Object> resolve(Integer feedbackId, Integer staffId, String decision, String reply) {
+    public Map<String, Object> resolve(Integer feedbackId, Integer adminAccountId, String decision, String reply) {
         SupportCase feedback = supportCaseRepository
                 .findWithDetailsByCaseIdAndCaseCategoryIgnoreCase(feedbackId, "FEEDBACK")
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Feedback not found."));
@@ -207,10 +186,10 @@ public class FeedbackService {
         }
 
         String targetStatus = acceptConfirmed ? STATUS_CONFIRMED : STATUS_REJECTED;
-        Staff staff = staffId == null ? null : staffRepository.findById(staffId).orElse(null);
+        Account admin = adminAccountId == null ? null : accountRepository.findById(adminAccountId).orElse(null);
         feedback.setStatus(targetStatus);
         feedback.setStaffNote(reply.trim());
-        feedback.setHandledByStaff(staff);
+        feedback.setHandledByAccount(admin);
         feedback.setUpdatedAt(LocalDateTime.now());
         if (feedback.getResolvedAt() == null) {
             feedback.setResolvedAt(LocalDateTime.now());

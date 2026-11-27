@@ -6,10 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.parking_service.parking_service.account.Account;
+import com.parking_service.parking_service.account.AccountRepository;
+import com.parking_service.parking_service.account.AccountType;
 import com.parking_service.parking_service.audit.AuditLogService;
 import com.parking_service.parking_service.common.web.ApiException;
-import com.parking_service.parking_service.staff.Staff;
-import com.parking_service.parking_service.staff.StaffRepository;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -17,10 +18,10 @@ import org.junit.jupiter.api.Test;
 class OperationalExceptionWorkflowTest {
 
     private final OperationalExceptionRepository repo = mock(OperationalExceptionRepository.class);
-    private final StaffRepository staffRepo = mock(StaffRepository.class);
+    private final AccountRepository accountRepo = mock(AccountRepository.class);
     private final AuditLogService auditService = mock(AuditLogService.class);
     private final OperationalExceptionService service = new OperationalExceptionService(
-            repo, mock(OperationalExceptionMapper.class), staffRepo, auditService);
+            repo, mock(OperationalExceptionMapper.class), accountRepo, auditService);
 
     @Test
     void enforcesRetryCapAndNoteRequirements() {
@@ -48,7 +49,8 @@ class OperationalExceptionWorkflowTest {
                 .retryCount(1)
                 .build();
         when(repo.findById(11)).thenReturn(Optional.of(failedItem));
-        when(staffRepo.findById(2)).thenReturn(Optional.of(Staff.builder().staffId(2).build()));
+        when(accountRepo.findById(2)).thenReturn(Optional.of(
+                Account.builder().accountId(2).accountType(AccountType.ADMIN).build()));
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Map<String, Object> retryRes = service.applyAction(11, "retry", null, 2);

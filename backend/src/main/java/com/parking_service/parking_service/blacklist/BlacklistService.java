@@ -3,12 +3,9 @@ package com.parking_service.parking_service.blacklist;
 import com.parking_service.parking_service.audit.AuditLogService;
 import com.parking_service.parking_service.blacklist.BlacklistNativeRepository.BlacklistRecord;
 import com.parking_service.parking_service.blacklist.BlacklistNativeRepository.BlacklistReportRecord;
-import com.parking_service.parking_service.common.config.AppProperties;
 import com.parking_service.parking_service.common.validation.InputPatterns;
 import com.parking_service.parking_service.common.web.ApiException;
-import com.parking_service.parking_service.common.web.ApiResponses;
 import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -16,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Business rules for active blacklist entries, violation reports, and public checks.
+ * Administrative business rules for active blacklist entries and violation reports.
  */
 @Service
 @RequiredArgsConstructor
@@ -24,7 +21,6 @@ public class BlacklistService {
 
     private final BlacklistNativeRepository blacklistNativeRepository;
     private final AuditLogService auditLogService;
-    private final AppProperties appProperties;
 
     @Transactional(readOnly = true)
     public List<BlacklistRecord> findAllActive() {
@@ -32,31 +28,8 @@ public class BlacklistService {
     }
 
     @Transactional(readOnly = true)
-    public List<BlacklistReportRecord> findReports(Integer reporterStaffId) {
-        return blacklistNativeRepository.findReports(reporterStaffId);
-    }
-
-    @Transactional(readOnly = true)
-    public Map<String, Object> publicCheck(String emailRaw, String plateRaw) {
-        String email = trimToNull(emailRaw);
-        String plate = trimToNull(plateRaw);
-        if (email == null && plate == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter an email address or license plate to check.");
-        }
-        if (email != null && (email.length() > 255 || !InputPatterns.isValidEmail(email))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a valid email address.");
-        }
-        if (plate != null && plate.length() > 20) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a valid license plate.");
-        }
-
-        BlacklistRecord emailMatch = email == null ? null : blacklistNativeRepository.findMatch(email, null);
-        BlacklistRecord plateMatch = plate == null ? null : blacklistNativeRepository.findMatch(null, plate);
-        return ApiResponses.ok(
-                "emailBlacklisted", emailMatch != null,
-                "licensePlateBlacklisted", plateMatch != null,
-                "emailDetails", detailsMap(emailMatch),
-                "licensePlateDetails", detailsMap(plateMatch));
+    public List<BlacklistReportRecord> findReports(Integer reporterAccountId) {
+        return blacklistNativeRepository.findReports(reporterAccountId);
     }
 
     @Transactional
@@ -65,7 +38,7 @@ public class BlacklistService {
             String email,
             String licensePlate,
             String reason,
-            int staffId) {
+            int actorAccountId) {
         validateEntryFields(customerName, email, licensePlate, reason, false, null);
         String name = customerName.trim();
         String normEmail = BlacklistNativeRepository.normalizeEmail(email);
@@ -77,11 +50,11 @@ public class BlacklistService {
         ensureIdentifiersAvailable(normEmail, normPlate, null);
 
         try {
-            Integer customerId = blacklistNativeRepository.resolveCustomerIdByEmail(normEmail);
+            Integer accountId = blacklistNativeRepository.resolveAccountIdByEmail(normEmail);
             int createdId = blacklistNativeRepository.insertManualActive(
-                    customerId, name, normEmail, normPlate, normReason, staffId);
+                    accountId, name, normEmail, normPlate, normReason, actorAccountId);
             auditLogService.record(
-                    staffId,
+                    actorAccountId,
                     "BLACKLIST_CREATED",
                     "Blacklist",
                     String.valueOf(createdId),
@@ -102,7 +75,7 @@ public class BlacklistService {
             String email,
             String licensePlate,
             String reason,
-            int staffId) {
+            int actorAccountId) {
         validateEntryFields(customerName, email, licensePlate, reason, false, null);
         String name = customerName.trim();
         String normEmail = BlacklistNativeRepository.normalizeEmail(email);
@@ -117,11 +90,11 @@ public class BlacklistService {
         ensureIdentifiersAvailable(normEmail, normPlate, blacklistId);
 
         try {
-            Integer customerId = blacklistNativeRepository.resolveCustomerIdByEmail(normEmail);
+            Integer accountId = blacklistNativeRepository.resolveAccountIdByEmail(normEmail);
             blacklistNativeRepository.updateEntry(
-                    blacklistId, customerId, name, normEmail, normPlate, normReason, staffId);
+                    blacklistId, accountId, name, normEmail, normPlate, normReason, actorAccountId);
             auditLogService.record(
-                    staffId,
+                    actorAccountId,
                     "BLACKLIST_UPDATED",
                     "Blacklist",
                     String.valueOf(blacklistId),
@@ -136,7 +109,7 @@ public class BlacklistService {
     }
 
     @Transactional
-    public void deleteEntry(int blacklistId, int staffId) {
+    public void deleteEntry(int blacklistId, int actorAccountId) {
         Object[] identifiers = blacklistNativeRepository.lockForDelete(blacklistId);
         if (identifiers == null) {
             throw ApiException.withErrorCode(HttpStatus.NOT_FOUND, "NOT_FOUND", "Blacklist entry was not found.");
@@ -145,7 +118,7 @@ public class BlacklistService {
         String emailVal = identifiers[0] == null ? "" : String.valueOf(identifiers[0]);
         String plateVal = identifiers[1] == null ? "" : String.valueOf(identifiers[1]);
         auditLogService.record(
-                staffId,
+                actorAccountId,
                 "BLACKLIST_REMOVED",
                 "Blacklist",
                 String.valueOf(blacklistId),
@@ -159,7 +132,7 @@ public class BlacklistService {
             String licensePlate,
             String reason,
             String evidenceUrl,
-            int reporterStaffId) {
+            int reporterAccountId) {
         validateEntryFields(customerName, email, licensePlate, reason, true, evidenceUrl);
         String name = customerName.trim();
         String normEmail = BlacklistNativeRepository.normalizeEmail(email);
@@ -176,11 +149,11 @@ public class BlacklistService {
         }
 
         try {
-            Integer customerId = blacklistNativeRepository.resolveCustomerIdByEmail(normEmail);
+            Integer accountId = blacklistNativeRepository.resolveAccountIdByEmail(normEmail);
             int reportId = blacklistNativeRepository.insertReportedPending(
-                    customerId, name, normEmail, normPlate, normReason, normEvidence, reporterStaffId);
+                    accountId, name, normEmail, normPlate, normReason, normEvidence, reporterAccountId);
             auditLogService.record(
-                    reporterStaffId,
+                    reporterAccountId,
                     "BLACKLIST_REPORT_CREATED",
                     "BlacklistReport",
                     String.valueOf(reportId),
@@ -199,7 +172,7 @@ public class BlacklistService {
             int reportId,
             boolean approve,
             String reviewNoteRaw,
-            int reviewerStaffId) {
+            int reviewerAccountId) {
         String reviewNote = trimToNull(reviewNoteRaw);
         if (!approve && reviewNote == null) {
             throw ApiException.withErrorCode(
@@ -239,10 +212,10 @@ public class BlacklistService {
             blacklistNativeRepository.updateReportReview(
                     reportId,
                     approve ? "ACTIVE" : "REJECTED",
-                    reviewerStaffId,
+                    reviewerAccountId,
                     reviewNote);
             auditLogService.record(
-                    reviewerStaffId,
+                    reviewerAccountId,
                     approve ? "BLACKLIST_REPORT_APPROVED" : "BLACKLIST_REPORT_REJECTED",
                     "BlacklistReport",
                     String.valueOf(reportId),
@@ -267,73 +240,45 @@ public class BlacklistService {
     }
 
     private void validateEntryFields(
-            String nameRaw,
+            String customerName,
             String emailRaw,
             String plateRaw,
             String reasonRaw,
-            boolean isReport,
-            String evidenceRaw) {
-        String name = trimToNull(nameRaw);
+            boolean requireReason,
+            String evidenceUrl) {
+        String name = trimToNull(customerName);
+        if (name == null || name.length() > 100 || !InputPatterns.isValidEnglishVietnameseName(name)) {
+            throw ApiException.withErrorCode(HttpStatus.BAD_REQUEST, "INVALID_CUSTOMER_NAME",
+                    "Enter a valid customer name (English or Vietnamese letters, 2-100 characters).");
+        }
         String email = trimToNull(emailRaw);
         String plate = trimToNull(plateRaw);
-        String reason = trimToNull(reasonRaw);
-        String evidenceUrl = trimToNull(evidenceRaw);
-
-        if (name == null || name.length() > 100 || !InputPatterns.isValidVietnameseName(name)) {
-            throw ApiException.withErrorCode(
-                    HttpStatus.BAD_REQUEST,
-                    "INVALID_NAME",
-                    "Enter a valid customer name.");
-        }
         if (email == null && plate == null) {
-            throw ApiException.withErrorCode(
-                    HttpStatus.BAD_REQUEST,
-                    "IDENTIFIER_REQUIRED",
-                    "Enter at least an email address or a license plate.");
+            throw ApiException.withErrorCode(HttpStatus.BAD_REQUEST, "MISSING_IDENTIFIER",
+                    "Provide at least an email address or a license plate.");
         }
-        if (email != null && (email.length() > 255 || !InputPatterns.isValidEmail(email))) {
-            throw ApiException.withErrorCode(
-                    HttpStatus.BAD_REQUEST,
-                    "INVALID_EMAIL",
+        if (email != null && (email.length() > 100 || !InputPatterns.isValidEmail(email))) {
+            throw ApiException.withErrorCode(HttpStatus.BAD_REQUEST, "INVALID_EMAIL",
                     "Enter a valid email address.");
         }
         if (plate != null && (plate.length() > 20 || !InputPatterns.isValidLicensePlate(plate))) {
-            throw ApiException.withErrorCode(
-                    HttpStatus.BAD_REQUEST,
-                    "INVALID_LICENSE_PLATE",
-                    "Enter a valid Vietnamese license plate.");
+            throw ApiException.withErrorCode(HttpStatus.BAD_REQUEST, "INVALID_LICENSE_PLATE",
+                    "Enter a valid Vietnamese license plate (e.g., 59A1-12345 or 30A-123.45).");
+        }
+        String reason = trimToNull(reasonRaw);
+        if (requireReason && reason == null) {
+            throw ApiException.withErrorCode(HttpStatus.BAD_REQUEST, "REASON_REQUIRED",
+                    "Violation reason is required.");
         }
         if (reason != null && reason.length() > 1000) {
-            throw ApiException.withErrorCode(
-                    HttpStatus.BAD_REQUEST,
-                    "INVALID_REASON",
+            throw ApiException.withErrorCode(HttpStatus.BAD_REQUEST, "INVALID_REASON",
                     "Reason must be 1,000 characters or fewer.");
         }
-        if (isReport) {
-            if (reason == null) {
-                throw ApiException.withErrorCode(
-                        HttpStatus.BAD_REQUEST,
-                        "REASON_REQUIRED",
-                        "A violation reason is required.");
-            }
-            if (evidenceUrl != null && (evidenceUrl.length() > 2000
-                    || !evidenceUrl.matches("(?i)^https?://[^\\s]+$"))) {
-                throw ApiException.withErrorCode(
-                        HttpStatus.BAD_REQUEST,
-                        "INVALID_EVIDENCE_URL",
-                        "Evidence must be a valid HTTP or HTTPS URL no longer than 2,000 characters.");
-            }
+        String evidence = trimToNull(evidenceUrl);
+        if (evidence != null && evidence.length() > 500) {
+            throw ApiException.withErrorCode(HttpStatus.BAD_REQUEST, "INVALID_EVIDENCE_URL",
+                    "Evidence URL must be 500 characters or fewer.");
         }
-    }
-
-    private Map<String, Object> detailsMap(BlacklistRecord record) {
-        if (record == null) {
-            return null;
-        }
-        String reason = trimToNull(record.reason());
-        return ApiResponses.obj(
-                "reason", reason == null ? "No specific reason was provided by parking staff." : reason,
-                "supportPhone", appProperties.getSupport().getPhone());
     }
 
     private static String trimToNull(String value) {

@@ -1,7 +1,7 @@
 package com.parking_service.parking_service.operationalexception;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.parking_service.parking_service.common.security.StaffPrincipal;
+import com.parking_service.parking_service.common.security.AccountPrincipal;
 import com.parking_service.parking_service.common.web.ApiException;
 import com.parking_service.parking_service.common.web.ApiResponses;
 import com.parking_service.parking_service.common.web.FlexiblePayload;
@@ -19,16 +19,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Operational exception center endpoints ({@code /api/v1/refund-exceptions}).
+ * Operational exception center endpoints ({@code /api/v1/refund-exceptions}, {@code ROLE_ADMIN} only).
  */
 @RestController
 @RequestMapping("/api/v1/refund-exceptions")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class OperationalExceptionController {
 
     private final OperationalExceptionService exceptionService;
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @GetMapping
     public Map<String, Object> list(
             @RequestParam(name = "status", required = false) String status,
@@ -43,20 +43,18 @@ public class OperationalExceptionController {
         return exceptionService.list(status, type, category, priority, q, page, pageSize);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @GetMapping("/{id}")
     public Map<String, Object> getDetail(@PathVariable("id") String idRaw) {
         int id = parseId(idRaw);
         return exceptionService.getDetail(id);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(
-            @AuthenticationPrincipal StaffPrincipal principal,
+            @AuthenticationPrincipal AccountPrincipal principal,
             @FlexiblePayload CreateExceptionRequest payload) {
         int id = exceptionService.createManual(
-                principal.staffId(),
+                principal.accountId(),
                 payload.exceptionCategory(),
                 payload.priority(),
                 payload.title(),
@@ -67,15 +65,14 @@ public class OperationalExceptionController {
                 .body(ApiResponses.ok("exceptionId", id, "refundExceptionId", id));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @PostMapping("/{id}/{action}")
     public Map<String, Object> applyAction(
-            @AuthenticationPrincipal StaffPrincipal principal,
+            @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable("id") String idRaw,
             @PathVariable("action") String action,
             @FlexiblePayload ActionNoteRequest payload) {
         int id = parseId(idRaw);
-        return exceptionService.applyAction(id, action, payload.note(), principal.staffId());
+        return exceptionService.applyAction(id, action, payload.note(), principal.accountId());
     }
 
     private int parseId(String raw) {

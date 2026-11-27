@@ -84,8 +84,8 @@ export default function DashboardPage() {
           <span><i className="bi bi-globe2" /> System-wide</span>
         </div>
         <div className="sp-system-total-grid" aria-label="System totals">
-          <SystemTotal icon="bi-person-badge-fill" label="Customer accounts" value={data?.systemTotals.customerAccounts} tone="teal" to="/admin/customers" />
-          <SystemTotal icon="bi-people-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="violet" />
+          <SystemTotal icon="bi-person-badge-fill" label="Customer accounts" value={data?.systemTotals.customerAccounts} tone="teal" to="/admin/accounts" />
+          <SystemTotal icon="bi-people-fill" label="Admin & owner accounts" value={data?.systemTotals.staffAccounts} tone="violet" to="/admin/accounts" />
         </div>
       </section>
 
@@ -111,7 +111,7 @@ export default function DashboardPage() {
               <div className="sp-operational-categories">
                 <div className="sp-operational-category">
                   <div className="sp-operational-count-grid sp-operational-customer-grid">
-                    <OperationalCount icon="bi-person-plus-fill" label="New Customers" value={data.customers} tone="teal" to="/admin/customers" />
+                    <OperationalCount icon="bi-person-plus-fill" label="New Customers" value={data.customers} tone="teal" to="/admin/accounts" />
                     <OperationalCount icon="bi-chat-left-text-fill" label="Period Feedback" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
                     <OperationalCount icon="bi-shield-fill-x" label="New Blacklists" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
                   </div>

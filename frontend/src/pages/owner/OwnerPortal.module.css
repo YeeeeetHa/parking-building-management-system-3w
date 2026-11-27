@@ -1,0 +1,128 @@
+.ownerShell {
+  min-height: 100vh;
+  background: var(--sp-canvas);
+  display: flex;
+  flex-direction: column;
+}
+
+.ownerHeader {
+  height: 68px;
+  background: var(--sp-surface);
+  border-bottom: 1px solid var(--sp-line);
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.ownerBody {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+
+.ownerSidebar {
+  background: var(--sp-surface);
+  border-right: 1px solid var(--sp-line);
+  padding: 1.25rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--sp-ink);
+  font-weight: 500;
+  font-size: 0.92rem;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.navItem:hover {
+  background: var(--sp-surface-soft);
+  color: var(--sp-link);
+}
+
+.navItemActive {
+  background: var(--sp-primary-soft);
+  color: var(--sp-link);
+  font-weight: 700;
+}
+
+.ownerMain {
+  padding: 1.75rem;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.kpiCard {
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+  box-shadow: var(--sp-shadow-sm);
+}
+
+.surfaceCard {
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
+  border-radius: 16px;
+  padding: 1.4rem;
+  box-shadow: var(--sp-shadow-sm);
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.85rem;
+}
+
+.photoCard {
+  border: 1px solid var(--sp-line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--sp-surface-soft);
+  position: relative;
+}
+
+.photoImg {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .ownerBody {
+    grid-template-columns: 1fr;
+  }
+
+  .ownerSidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: none;
+    border-bottom: 1px solid var(--sp-line);
+    padding: 0.75rem 1rem;
+  }
+
+  .ownerMain {
+    padding: 1.1rem;
+  }
+}

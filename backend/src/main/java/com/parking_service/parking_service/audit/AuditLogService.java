@@ -1,6 +1,6 @@
 package com.parking_service.parking_service.audit;
 
-import com.parking_service.parking_service.staff.Staff;
+import com.parking_service.parking_service.account.Account;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.LocalDate;
@@ -28,10 +28,10 @@ public class AuditLogService {
     private EntityManager em;
 
     @Transactional
-    public void record(Integer staffId, String action, String targetType, String targetId, String detail) {
-        Staff staffRef = staffId != null ? em.getReference(Staff.class, staffId) : null;
+    public void record(Integer accountId, String action, String targetType, String targetId, String detail) {
+        Account accountRef = accountId != null ? em.getReference(Account.class, accountId) : null;
         AuditLog entry = AuditLog.builder()
-                .staff(staffRef)
+                .account(accountRef)
                 .action(action)
                 .targetType(targetType)
                 .targetId(targetId)
@@ -88,7 +88,7 @@ public class AuditLogService {
             return Sort.by(dir, "detail").and(Sort.by(Sort.Direction.DESC, "createdAt"));
         }
         if ("staffName".equalsIgnoreCase(key) || "staff".equalsIgnoreCase(key)) {
-            return Sort.by(dir, "staff.name").and(Sort.by(Sort.Direction.DESC, "createdAt"));
+            return Sort.by(dir, "account.name").and(Sort.by(Sort.Direction.DESC, "createdAt"));
         }
         return Sort.by(dir, "createdAt").and(Sort.by(dir, "auditId"));
     }

@@ -65,6 +65,8 @@ app:
     phone: "0813583888"
   storage:
     upload-dir: ${SMARTPARKING_UPLOAD_DIR:./uploads}
+    profile-image-dir: ${SMARTPARKING_PROFILE_IMAGE_DIR:../storage/profile_image}
+    parking-image-dir: ${SMARTPARKING_PARKING_IMAGE_DIR:../storage/parking_image}
   mail:
     from-name: ${SMARTPARKING_SMTP_FROM_NAME:SmartParking Support}
     mock: ${SMARTPARKING_SMTP_USE_MOCK:false}

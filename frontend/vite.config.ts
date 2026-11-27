@@ -8,13 +8,18 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Forward all /api/* and /uploads/* requests to the Spring Boot backend
+      // Forward all /api/*, /uploads/*, and /storage/* requests to the Spring Boot backend
       '/api': {
         target: 'http://127.0.0.1:8080',
         changeOrigin: true,
         secure: false,
       },
       '/uploads': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/storage': {
         target: 'http://127.0.0.1:8080',
         changeOrigin: true,
         secure: false,

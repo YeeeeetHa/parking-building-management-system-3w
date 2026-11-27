@@ -14,7 +14,7 @@ public interface FeedbackMapper {
     @Mapping(target = "feedbackType", expression = "java(ApiResponses.str(entity.getCaseType()))")
     @Mapping(target = "content", expression = "java(ApiResponses.str(entity.getContent()))")
     @Mapping(target = "status", expression = "java(ApiResponses.str(entity.getStatus()))")
-    @Mapping(target = "handledBy", expression = "java(entity.getHandledByStaff() == null ? \"\" : ApiResponses.str(entity.getHandledByStaff().getName()))")
+    @Mapping(target = "handledBy", expression = "java(entity.getHandledByAccount() == null ? \"\" : ApiResponses.str(entity.getHandledByAccount().getName()))")
     @Mapping(target = "createdAt", expression = "java(ApiResponses.fmtDirDate(entity.getCreatedAt() != null ? entity.getCreatedAt() : entity.getUpdatedAt()))")
     @Mapping(target = "submittedAt", expression = "java(ApiResponses.fmtDirDate(entity.getCreatedAt() != null ? entity.getCreatedAt() : entity.getUpdatedAt()))")
     @Mapping(target = "resolvedAt", expression = "java(ApiResponses.fmtDirDate(entity.getResolvedAt()))")
