@@ -254,12 +254,15 @@ public class MailService {
             return false;
         }
 
-        boolean mockMode = appProperties.getMail().isMock()
-                || mailUsername == null || mailUsername.isBlank()
+        boolean missingCredentials = mailUsername == null || mailUsername.isBlank()
                 || mailPassword == null || mailPassword.isBlank();
+        boolean mockMode = appProperties.getMail().isMock() || missingCredentials;
 
         JavaMailSender sender = mailSenderProvider.getIfAvailable();
         if (mockMode || sender == null) {
+            if (missingCredentials && !appProperties.getMail().isMock()) {
+                log.warn("[SmartParking SMTP - MOCK FALLBACK] SMARTPARKING_SMTP_USERNAME or SMARTPARKING_SMTP_APP_PASSWORD is empty — no real email was sent. Set them in backend/.env or your Run Configuration.");
+            }
             if (otpCodeForMockLog != null) {
                 log.info("[SmartParking SMTP - MOCK] OTP for {} is: {}", to, otpCodeForMockLog);
             } else {
@@ -294,6 +297,7 @@ public class MailService {
                 }
             }
             sender.send(msg);
+            log.info("[SmartParking SMTP] Email '{}' delivered to {} via {}", subject, to, mailUsername);
             return true;
         } catch (Exception ex) {
             log.error("SMTP email delivery failed for {}: {}", to, ex.getMessage(), ex);

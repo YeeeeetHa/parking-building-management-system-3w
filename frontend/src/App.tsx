@@ -70,6 +70,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/reset-password': 'Reset Password',
   '/customer/feedback': 'Customer Feedback',
   '/customer/dashboard': 'Customer Dashboard',
+  '/owner/setup-account': 'Owner Business Setup',
   '/owner/account-setup': 'Owner Business Setup',
   '/owner/dashboard': 'Owner Parking Plots',
   '/owner/parking-plots/new': 'Create Parking Plot',
@@ -138,8 +139,8 @@ function AppRoutes() {
   const location = useLocation()
 
   return (
-        <PageTransition>
-        <Routes location={location}>
+    <PageTransition>
+      <Routes location={location}>
         {/* ── Public Unauthenticated Routes ───────────────────────── */}
         <Route path="/" element={<HomePage />} />
         <Route path="/map" element={<ParkingMapPage />} />
@@ -222,7 +223,8 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         >
-          <Route path="/owner/account-setup" element={<OwnerAccountSetupPage />} />
+          <Route path="/owner/setup-account" element={<OwnerAccountSetupPage />} />
+          <Route path="/owner/account-setup" element={<Navigate to="/owner/setup-account" replace />} />
           <Route
             path="/owner/dashboard"
             element={
@@ -280,8 +282,8 @@ function AppRoutes() {
         {/* ── Fallback Route ───────────────────────── */}
         {/* Catches any unknown URLs and redirects backwards to the public homepage */}
         <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </PageTransition>
+      </Routes>
+    </PageTransition>
   )
 }
 

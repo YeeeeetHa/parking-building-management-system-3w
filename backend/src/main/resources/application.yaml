@@ -1,6 +1,8 @@
 spring:
   application:
     name: parking_service
+  config:
+    import: optional:file:.env[.properties]
   threads:
     virtual:
       enabled: true
@@ -19,6 +21,7 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    baseline-version: 3
     locations: classpath:db/migration
   data:
     redis:

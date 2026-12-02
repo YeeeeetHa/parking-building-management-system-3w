@@ -23,7 +23,7 @@ export default function OwnerProfileGuard({ children }: { children: ReactNode })
     const token = getAuthToken();
     fetch(apiUrl(ENDPOINTS.owner.profile), {
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      credentials: 'same-origin',
+      credentials: 'include',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { profileCompleted?: boolean; account?: AccountSummary } | null) => {

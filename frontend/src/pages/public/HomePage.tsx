@@ -422,7 +422,7 @@ export default function HomePage() {
                       )}
                       {accountType === 'parking_owner' && (
                         <Link
-                          to="/owner/account-setup"
+                          to="/owner/setup-account"
                           className={styles.menuItem}
                           onClick={() => setAvatarOpen(false)}
                         >

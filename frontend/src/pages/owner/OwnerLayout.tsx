@@ -95,7 +95,7 @@ export default function OwnerLayout() {
             <span>Add Parking Plot</span>
           </NavLink>
           <NavLink
-            to="/owner/account-setup"
+            to="/owner/setup-account"
             className={({ isActive }) => `${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
           >
             <i className="bi bi-building-gear" />
@@ -115,7 +115,7 @@ export default function OwnerLayout() {
                 <i className="bi bi-exclamation-triangle-fill me-2" />
                 <strong>Action Required:</strong> Complete your parking owner business profile before creating or publishing parking plots.
               </div>
-              <Link to="/owner/account-setup" className="btn btn-sm btn-warning fw-semibold text-nowrap">
+              <Link to="/owner/setup-account" className="btn btn-sm btn-warning fw-semibold text-nowrap">
                 Complete Setup
               </Link>
             </div>

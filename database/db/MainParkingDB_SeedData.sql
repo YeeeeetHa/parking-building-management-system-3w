@@ -442,17 +442,17 @@ INSERT INTO support_case (case_id, case_category, account_id, case_type, content
 -- 9. Case Attachments (11 attachments linked to authenticated support cases)
 -- =====================================================================
 INSERT INTO case_attachment (attachment_id, case_id, file_name, file_path, file_type, file_size_bytes, uploaded_at) VALUES
-    ( 1,  5, 'evidence-1.jpg', '/uploads/feedback/5/evidence-1.jpg', 'image/jpeg', 204800, LOCALTIMESTAMP(0),
-    ( 2, 10, 'photo-1.png', '/uploads/feedback/10/photo-1.png', 'image/png', 512000, LOCALTIMESTAMP(0),
-    ( 3, 15, 'receipt-1.jpg', '/uploads/feedback/15/receipt-1.jpg', 'image/jpeg', 310000, LOCALTIMESTAMP(0),
-    ( 4, 20, 'video-1.mp4', '/uploads/feedback/20/video-1.mp4', 'video/mp4', 5400000, LOCALTIMESTAMP(0),
-    ( 5, 25, 'spot-photo.jpg', '/uploads/feedback/25/spot-photo.jpg', 'image/jpeg', 188000, LOCALTIMESTAMP(0),
-    ( 6, 30, 'screenshot.png', '/uploads/feedback/30/screenshot.png', 'image/png', 720000, LOCALTIMESTAMP(0),
-    ( 7, 35, 'invoice.jpg', '/uploads/feedback/35/invoice.jpg', 'image/jpeg', 260000, LOCALTIMESTAMP(0),
-    ( 8, 40, 'sign-photo.jpg', '/uploads/feedback/40/sign-photo.jpg', 'image/jpeg', 145000, LOCALTIMESTAMP(0),
-    ( 9, 45, 'gate-video.mp4', '/uploads/feedback/45/gate-video.mp4', 'video/mp4', 6800000, LOCALTIMESTAMP(0),
-    (10, 50, 'email-ss.png', '/uploads/feedback/50/email-ss.png', 'image/png', 420000, LOCALTIMESTAMP(0),
-    (11, 55, 'receipt-2.jpg', '/uploads/feedback/55/receipt-2.jpg', 'image/jpeg', 233000, LOCALTIMESTAMP(0);
+    ( 1,  5, 'evidence-1.jpg', '/uploads/feedback/5/evidence-1.jpg', 'image/jpeg', 204800, LOCALTIMESTAMP(0)),
+    ( 2, 10, 'photo-1.png', '/uploads/feedback/10/photo-1.png', 'image/png', 512000, LOCALTIMESTAMP(0)),
+    ( 3, 15, 'receipt-1.jpg', '/uploads/feedback/15/receipt-1.jpg', 'image/jpeg', 310000, LOCALTIMESTAMP(0)),
+    ( 4, 20, 'video-1.mp4', '/uploads/feedback/20/video-1.mp4', 'video/mp4', 5400000, LOCALTIMESTAMP(0)),
+    ( 5, 25, 'spot-photo.jpg', '/uploads/feedback/25/spot-photo.jpg', 'image/jpeg', 188000, LOCALTIMESTAMP(0)),
+    ( 6, 30, 'screenshot.png', '/uploads/feedback/30/screenshot.png', 'image/png', 720000, LOCALTIMESTAMP(0)),
+    ( 7, 35, 'invoice.jpg', '/uploads/feedback/35/invoice.jpg', 'image/jpeg', 260000, LOCALTIMESTAMP(0)),
+    ( 8, 40, 'sign-photo.jpg', '/uploads/feedback/40/sign-photo.jpg', 'image/jpeg', 145000, LOCALTIMESTAMP(0)),
+    ( 9, 45, 'gate-video.mp4', '/uploads/feedback/45/gate-video.mp4', 'video/mp4', 6800000, LOCALTIMESTAMP(0)),
+    (10, 50, 'email-ss.png', '/uploads/feedback/50/email-ss.png', 'image/png', 420000, LOCALTIMESTAMP(0)),
+    (11, 55, 'receipt-2.jpg', '/uploads/feedback/55/receipt-2.jpg', 'image/jpeg', 233000, LOCALTIMESTAMP(0));
 
 -- =====================================================================
 -- 10. Blacklist Entries (Remapped to unified ADMIN account_id)
